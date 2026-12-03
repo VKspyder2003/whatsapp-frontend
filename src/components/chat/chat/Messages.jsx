@@ -1,6 +1,7 @@
 import { useState, useEffect, useContext, useRef } from "react";
 
 import { Box, styled, Typography } from "@mui/material";
+import { toast } from "react-toastify";
 
 import { AccountContext } from '../../../context/AccountProvider'
 
@@ -82,9 +83,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const [file, setFile] = useState(null)
     const [image, setImage] = useState('');
     const [isLoading, setIsLoading] = useState(true);
+    const [isSending, setIsSending] = useState(false);
+    const [sendError, setSendError] = useState('');
 
     const scrollRef = useRef();
     const activeChatRef = useRef({});
+    const isSendingRef = useRef(false);
 
     const { account, socket } = useContext(AccountContext)
 
@@ -139,6 +143,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
         }
 
         setIsLoading(true);
+        setSendError('');
         if (conversation && conversation._id) {
             getMessageDetails();
         } else {
@@ -152,7 +157,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
 
     const sendText = async (event) => {
         const isEnter = event === 'send' || event?.key === 'Enter' || event?.keyCode === 13 || event?.which === 13;
-        if (!isEnter) {
+        if (!isEnter || isSendingRef.current) {
             return;
         }
 
@@ -178,14 +183,21 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             message._id = `local-${Date.now()}`;
         }
 
+        isSendingRef.current = true;
+        setIsSending(true);
+        setSendError('');
+
         try {
-            socket.current?.emit('sendMessage', message);
             if (!isIncognito) {
                 const response = await newMessage(message);
-                if (response?.data) {
-                    setMessages((prev) => [...prev, response.data]);
+                const savedMessage = response?.data;
+                if (!savedMessage) {
+                    throw new Error('Failed to send message.');
                 }
+                socket.current?.emit('sendMessage', savedMessage);
+                setMessages((prev) => [...prev, savedMessage]);
             } else {
+                socket.current?.emit('sendMessage', message);
                 setMessages((prev) => [...prev, message]);
             }
             setValue('')
@@ -193,6 +205,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             setImage('')
         } catch (error) {
             console.error('Failed to send message:', error);
+            const errorMessage = error?.message || 'Failed to send message. Please try again.';
+            setSendError(errorMessage);
+            toast.error(errorMessage);
+        } finally {
+            isSendingRef.current = false;
+            setIsSending(false);
         }
     }
 
@@ -262,6 +280,9 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 file={file}
                 setFile={setFile}
                 setImage={setImage}
+                isSending={isSending}
+                sendError={sendError}
+                onClearSendError={() => setSendError('')}
             />
         </Wrapper>
     )

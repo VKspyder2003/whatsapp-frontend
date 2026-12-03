@@ -127,9 +127,18 @@ const SendButton = styled(IconButton)`
     }
 `;
 
-const Footer = ({ sendText, setValue, value, file, setFile, setImage }) => {
+const Footer = ({
+    sendText,
+    setValue,
+    value,
+    file,
+    setFile,
+    setImage,
+    isSending = false,
+    sendError = '',
+    onClearSendError
+}) => {
 
-    const [hasText, setHasText] = useState(false);
     const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
     const [uploading, setUploading] = useState(false);
     const [fileError, setFileError] = useState('');
@@ -180,14 +189,14 @@ const Footer = ({ sendText, setValue, value, file, setFile, setImage }) => {
         setValue(selectedFile.name);
         setFile(selectedFile);
         setFileName(selectedFile.name);
-        setHasText(true);
     }
 
+    const canSend = (value.trim() !== '' || fileName) && !uploading && !fileError && !isSending;
+
     const handleSend = () => {
-        if (hasText || fileName) {
+        if (canSend) {
             sendText('send');
         }
-        setHasText(false)
     }
 
     const handleEmojiClick = () => {
@@ -204,8 +213,6 @@ const Footer = ({ sendText, setValue, value, file, setFile, setImage }) => {
         setValue('');
         setFileError('');
     };
-
-    const canSend = (value.trim() !== '' || fileName) && !uploading && !fileError;
 
     return (
         <Container>
@@ -239,7 +246,9 @@ const Footer = ({ sendText, setValue, value, file, setFile, setImage }) => {
                         placeholder="Type a message..."
                         onChange={e => {
                             setValue(e.target.value);
-                            setHasText(e.target.value.trim() !== '');
+                            if (sendError && onClearSendError) {
+                                onClearSendError();
+                            }
                             if (file) {
                                 setFile(null);
                                 setFileName('');
@@ -253,7 +262,6 @@ const Footer = ({ sendText, setValue, value, file, setFile, setImage }) => {
                         <EmojiPicker
                             onSelect={(emoji) => {
                                 setValue(value + emoji);
-                                setHasText(true);
                             }}
                             onClose={closeEmojiPicker}
                         />
@@ -280,10 +288,16 @@ const Footer = ({ sendText, setValue, value, file, setFile, setImage }) => {
                             <span>{fileError}</span>
                         </HelperText>
                     )}
+                    {!fileError && sendError && (
+                        <HelperText role="alert">
+                            <ErrorOutline fontSize="small" />
+                            <span>{sendError}</span>
+                        </HelperText>
+                    )}
                 </Search>
             </InputContainer>
 
-            <Tooltip title={canSend ? "Send message" : "Type a message first"} arrow>
+            <Tooltip title={isSending ? "Sending message..." : canSend ? "Send message" : "Type a message first"} arrow>
                 <span>
                     <SendButton
                         onClick={handleSend}

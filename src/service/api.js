@@ -80,7 +80,7 @@ export const newMessage = async (data) => {
     try {
         return await axios.post(`${url}/message/add`, data);
     } catch (error) {
-        console.log('Error while calling newConversations API ', error);
+        throw getApiError(error, 'Failed to send message.')
     }
 }
 

@@ -88,6 +88,10 @@ const Conversations = ({ text }) => {
         if (!socketInstance || !account?.sub) return;
 
         const updateConversationLocally = (message) => {
+            if (message?.isIncognito) {
+                return;
+            }
+
             if (message?.receiverId === account.sub || message?.senderId === account.sub) {
                 setChatSummaries((prev) =>
                     prev.map((summary) => {
