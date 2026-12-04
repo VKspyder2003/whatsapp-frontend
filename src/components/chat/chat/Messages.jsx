@@ -98,7 +98,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const activeChatRef = useRef({});
     const isSendingRef = useRef(false);
 
-    const { account, socket } = useContext(AccountContext);
+    const { account, socket, setLastSentMessage } = useContext(AccountContext);
 
     useEffect(() => {
         activeChatRef.current = {
@@ -207,6 +207,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 }
                 socket.current?.emit('sendMessage', savedMessage);
                 setMessages((prev) => [...prev, savedMessage]);
+                setLastSentMessage?.(savedMessage);
             } else {
                 socket.current?.emit('sendMessage', message);
                 setMessages((prev) => [...prev, message]);

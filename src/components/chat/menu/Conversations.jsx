@@ -1,10 +1,11 @@
-import React, { useCallback, useContext, useEffect, useState } from "react";
+import React, { useCallback, useContext, useEffect, useRef, useState } from "react";
 import { Box, Typography, styled } from '@mui/material';
 import { SearchOff } from '@mui/icons-material';
 
 import { getUserConversations, getUsers } from "../../../service/api";
 import { AccountContext } from '../../../context/AccountProvider';
 import { tokens } from '../../../theme/theme';
+import { sortConversationSummaries, upsertConversationSummary } from "../../../utils/conversation-utils";
 
 import Conversation from "./Conversation";
 import Loader from "../../Loader/Loader";
@@ -62,9 +63,28 @@ const Conversations = ({ text }) => {
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const { account, socket } = useContext(AccountContext);
+    const { account, person, socket, lastSentMessage } = useContext(AccountContext);
+
+    const usersRef = useRef([]);
+    const personRef = useRef(person);
+    const lastHandledSentRef = useRef(null);
+
+    useEffect(() => {
+        usersRef.current = users;
+    }, [users]);
+
+    useEffect(() => {
+        personRef.current = person;
+    }, [person]);
 
     const loadUsers = useCallback(async () => {
+        if (!account?.sub) {
+            setUsers([]);
+            setChatSummaries([]);
+            setLoading(false);
+            return;
+        }
+
         try {
             setLoading(true);
             setError(null);
@@ -80,11 +100,9 @@ const Conversations = ({ text }) => {
                 throw responseError;
             }
 
-            const normalizedSearch = text.trim().toLowerCase();
-            const filterBySearch = (user) => user?.name?.toLowerCase().includes(normalizedSearch);
-
-            setChatSummaries(conversationsData.filter((summary) => filterBySearch(summary.user)));
-            setUsers(usersData.filter(filterBySearch));
+            usersRef.current = usersData;
+            setUsers(usersData);
+            setChatSummaries(sortConversationSummaries(conversationsData));
         } catch (error) {
             setUsers([]);
             setChatSummaries([]);
@@ -92,58 +110,82 @@ const Conversations = ({ text }) => {
         } finally {
             setLoading(false);
         }
-    }, [account.sub, text]);
+    }, [account?.sub]);
 
     useEffect(() => {
         loadUsers();
     }, [loadUsers]);
 
+    const handleConversationMessage = useCallback(async (message) => {
+        if (!message || message.isIncognito || !account?.sub) {
+            return;
+        }
+
+        const isParticipant = message.senderId === account.sub || message.receiverId === account.sub;
+        if (!isParticipant) {
+            return;
+        }
+
+        const otherUserSub = message.senderId === account.sub ? message.receiverId : message.senderId;
+        if (!otherUserSub) {
+            return;
+        }
+
+        let partnerUser =
+            usersRef.current.find((user) => user.sub === otherUserSub) ||
+            (personRef.current?.sub === otherUserSub ? personRef.current : null);
+
+        if (!partnerUser) {
+            try {
+                const refreshedUsers = await getUsers();
+                if (Array.isArray(refreshedUsers)) {
+                    usersRef.current = refreshedUsers;
+                    setUsers(refreshedUsers);
+                    partnerUser = refreshedUsers.find((user) => user.sub === otherUserSub) || null;
+                }
+            } catch (refreshError) {
+                console.error('Failed to resolve user for incoming conversation:', refreshError);
+            }
+        }
+
+        setChatSummaries((prev) =>
+            upsertConversationSummary(prev, {
+                message,
+                accountSub: account.sub,
+                partnerUser
+            })
+        );
+    }, [account?.sub]);
+
     useEffect(() => {
-        const socketInstance = socket.current;
+        const socketInstance = socket?.current;
         if (!socketInstance || !account?.sub) return;
 
-        const updateConversationLocally = (message) => {
-            if (message?.isIncognito) {
-                return;
-            }
-
-            if (message?.receiverId === account.sub || message?.senderId === account.sub) {
-                setChatSummaries((prev) =>
-                    prev.map((summary) => {
-                        const isRelevantConversation =
-                            (summary.conversation?._id === message.conversationId) ||
-                            ((message.senderId === summary.user?.sub || message.receiverId === summary.user?.sub) &&
-                             (message.receiverId === account.sub || message.senderId === account.sub));
-
-                        if (isRelevantConversation) {
-                            return {
-                                ...summary,
-                                lastMessage: {
-                                    text: message.text,
-                                    createdAt: message.createdAt
-                                },
-                                updatedAt: message.createdAt,
-                                unreadCount: message.senderId === account.sub ? 0 : (summary.unreadCount || 0)
-                            };
-                        }
-                        return summary;
-                    })
-                );
-            }
-        };
-
-        socketInstance.on('getMessage', updateConversationLocally);
+        socketInstance.on('getMessage', handleConversationMessage);
 
         return () => {
-            socketInstance.off('getMessage', updateConversationLocally);
+            socketInstance.off('getMessage', handleConversationMessage);
         };
-    }, [account?.sub, socket]);
+    }, [account?.sub, socket, handleConversationMessage]);
 
-    const historyUserIds = new Set(chatSummaries.map((summary) => summary.user?.sub));
+    useEffect(() => {
+        if (!lastSentMessage || lastHandledSentRef.current === lastSentMessage) {
+            return;
+        }
+
+        lastHandledSentRef.current = lastSentMessage;
+        handleConversationMessage(lastSentMessage);
+    }, [lastSentMessage, handleConversationMessage]);
+
+    const normalizedSearch = text.trim().toLowerCase();
+    const matchesSearch = (user) => !normalizedSearch || user?.name?.toLowerCase().includes(normalizedSearch);
+
+    const historyUserIds = new Set(chatSummaries.map((summary) => summary.user?.sub).filter(Boolean));
+    const visibleChatSummaries = chatSummaries.filter((summary) => matchesSearch(summary.user));
     const startChatUsers = users
-        .filter((user) => user.sub !== account.sub && !historyUserIds.has(user.sub))
+        .filter((user) => user.sub !== account.sub && !historyUserIds.has(user.sub) && matchesSearch(user))
         .sort((a, b) => a.name.localeCompare(b.name));
-    const hasResults = chatSummaries.length > 0 || startChatUsers.length > 0;
+    const hasResults = visibleChatSummaries.length > 0 || startChatUsers.length > 0;
 
     return (
         <Component>
@@ -173,13 +215,13 @@ const Conversations = ({ text }) => {
                     </NoResultsMessage>
                 ) : (
                     <>
-                        {chatSummaries.length > 0 && (
+                        {visibleChatSummaries.length > 0 && (
                             <>
                                 <SectionHeader>
                                     <SectionTitle>Your chats</SectionTitle>
-                                    <SectionCount>{chatSummaries.length}</SectionCount>
+                                    <SectionCount>{visibleChatSummaries.length}</SectionCount>
                                 </SectionHeader>
-                                {chatSummaries.map((summary) => (
+                                {visibleChatSummaries.map((summary) => (
                                     <React.Fragment key={summary.conversation?._id || summary.user.sub}>
                                         <Conversation
                                             user={summary.user}

@@ -40,6 +40,7 @@ const AccountProvider = ({ children }) => {
     const [newMessageFlag, setNewMessageFlag] = useState(false)
     const [updateMessage, setUpdateMessage] = useState(false)
     const [readConversationId, setReadConversationId] = useState(null)
+    const [lastSentMessage, setLastSentMessage] = useState(null)
 
     const socket = useRef();
     const accountRef = useRef(account);
@@ -129,6 +130,9 @@ const AccountProvider = ({ children }) => {
         if (!accountData) {
             setPerson({})
             setActiveUsers([])
+            setLastSentMessage(null)
+        } else if (accountData.sub !== account?.sub) {
+            setLastSentMessage(null)
         }
     }
 
@@ -146,7 +150,9 @@ const AccountProvider = ({ children }) => {
             updateMessage, 
             setUpdateMessage,
             readConversationId,
-            setReadConversationId
+            setReadConversationId,
+            lastSentMessage,
+            setLastSentMessage
         }}>
             {children}
         </AccountContext.Provider>
