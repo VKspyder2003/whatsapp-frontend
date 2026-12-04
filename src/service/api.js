@@ -97,7 +97,7 @@ export const markMessagesRead = async (data) => {
     try {
         return await axios.patch(`${url}/message/read`, data);
     } catch (error) {
-        console.log('Error while calling markMessagesRead API ', error);
+        throw getApiError(error, 'Failed to mark messages as read.');
     }
 }
 

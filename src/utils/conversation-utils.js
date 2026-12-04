@@ -24,9 +24,48 @@ const isDuplicateMessageForSummary = (summary, message) => {
     );
 };
 
+export const updateConversationUnreadCount = (
+    prevSummaries = [],
+    { conversationId = null, partnerSub = null, unreadCount = 0 } = {}
+) => {
+    if (!conversationId && !partnerSub) {
+        return prevSummaries;
+    }
+
+    let changed = false;
+    const nextSummaries = prevSummaries.map((summary) => {
+        const matchesConversationId =
+            Boolean(conversationId) && summary.conversation?._id === conversationId;
+        const matchesPartner =
+            Boolean(partnerSub) && summary.user?.sub === partnerSub;
+
+        if (!matchesConversationId && !matchesPartner) {
+            return summary;
+        }
+
+        const nextConversation =
+            !summary.conversation?._id && conversationId && partnerSub
+                ? { ...summary.conversation, _id: conversationId }
+                : summary.conversation;
+
+        if (summary.unreadCount === unreadCount && nextConversation === summary.conversation) {
+            return summary;
+        }
+
+        changed = true;
+        return {
+            ...summary,
+            conversation: nextConversation,
+            unreadCount
+        };
+    });
+
+    return changed ? nextSummaries : prevSummaries;
+};
+
 export const upsertConversationSummary = (
     prevSummaries = [],
-    { message, accountSub, partnerUser = null } = {}
+    { message, accountSub, partnerUser = null, activePersonSub = null } = {}
 ) => {
     if (!message || message.isIncognito || !accountSub) {
         return prevSummaries;
@@ -42,6 +81,8 @@ export const upsertConversationSummary = (
     if (!otherUserSub) {
         return prevSummaries;
     }
+
+    const isActiveConversation = Boolean(activePersonSub && activePersonSub === otherUserSub);
 
     const existingIndex = prevSummaries.findIndex((summary) => {
         const matchesConversationId =
@@ -67,6 +108,9 @@ export const upsertConversationSummary = (
             return prevSummaries;
         }
 
+        const nextUnreadCount =
+            isSentByMe || isActiveConversation ? 0 : (existingSummary.unreadCount || 0) + 1;
+
         const updatedSummary = {
             ...existingSummary,
             conversation: existingSummary.conversation?._id
@@ -77,7 +121,7 @@ export const upsertConversationSummary = (
             user: existingSummary.user || partnerUser,
             lastMessage: nextLastMessage,
             updatedAt: timestamp,
-            unreadCount: isSentByMe ? 0 : (existingSummary.unreadCount || 0),
+            unreadCount: nextUnreadCount,
         };
 
         const remainingSummaries = prevSummaries.filter((_, index) => index !== existingIndex);
@@ -94,7 +138,7 @@ export const upsertConversationSummary = (
             : undefined,
         user: partnerUser,
         lastMessage: nextLastMessage,
-        unreadCount: 0,
+        unreadCount: isSentByMe || isActiveConversation ? 0 : 1,
         updatedAt: timestamp,
     };
 

@@ -98,7 +98,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const activeChatRef = useRef({});
     const isSendingRef = useRef(false);
 
-    const { account, socket, setLastSentMessage } = useContext(AccountContext);
+    const { account, socket, setLastSentMessage, setReadSyncEvent } = useContext(AccountContext);
 
     useEffect(() => {
         activeChatRef.current = {
@@ -113,19 +113,42 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             const isCurrentConversation = data.senderId === personSub && data.receiverId === accountSub;
 
             if (isCurrentConversation) {
-                setMessages((prev) => [
-                    ...prev,
-                    {
-                        ...data,
-                        createdAt: data.createdAt || Date.now()
+                setMessages((prev) => {
+                    if (data._id && prev.some((msg) => msg._id === data._id)) {
+                        return prev;
                     }
-                ]);
+                    return [
+                        ...prev,
+                        {
+                            ...data,
+                            createdAt: data.createdAt || Date.now()
+                        }
+                    ];
+                });
 
-                if (data.conversationId) {
+                if (data.conversationId && !data.isIncognito) {
                     markMessagesRead({
                         conversationId: data.conversationId,
                         receiverId: accountSub
-                    });
+                    })
+                        .then(() => {
+                            setReadSyncEvent?.({
+                                type: 'confirmed',
+                                partnerSub: data.senderId,
+                                conversationId: data.conversationId,
+                                token: `msg-${data._id || Date.now()}-${Math.random()}`
+                            });
+                        })
+                        .catch((readError) => {
+                            console.error('Failed to mark incoming message as read:', readError);
+                            setReadSyncEvent?.({
+                                type: 'failed',
+                                partnerSub: data.senderId,
+                                conversationId: data.conversationId,
+                                minUnreadCount: 1,
+                                token: `msg-fail-${data._id || Date.now()}-${Math.random()}`
+                            });
+                        });
                 }
             }
         };
@@ -135,7 +158,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
         return () => {
             socketInstance?.off('getMessage', handleIncoming);
         };
-    }, [socket, setMessages]);
+    }, [socket, setMessages, setReadSyncEvent]);
 
     const conversationId = conversation?._id;
 

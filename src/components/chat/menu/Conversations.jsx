@@ -5,7 +5,11 @@ import { SearchOff } from '@mui/icons-material';
 import { getUserConversations, getUsers } from "../../../service/api";
 import { AccountContext } from '../../../context/AccountProvider';
 import { tokens } from '../../../theme/theme';
-import { sortConversationSummaries, upsertConversationSummary } from "../../../utils/conversation-utils";
+import {
+    sortConversationSummaries,
+    updateConversationUnreadCount,
+    upsertConversationSummary
+} from "../../../utils/conversation-utils";
 
 import Conversation from "./Conversation";
 import Loader from "../../Loader/Loader";
@@ -63,15 +67,22 @@ const Conversations = ({ text }) => {
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const { account, person, socket, lastSentMessage } = useContext(AccountContext);
+    const { account, person, socket, lastSentMessage, readSyncEvent } = useContext(AccountContext);
 
     const usersRef = useRef([]);
+    const chatSummariesRef = useRef([]);
     const personRef = useRef(person);
     const lastHandledSentRef = useRef(null);
+    const lastHandledReadSyncRef = useRef(null);
+    const pendingRollbackRef = useRef(new Map());
 
     useEffect(() => {
         usersRef.current = users;
     }, [users]);
+
+    useEffect(() => {
+        chatSummariesRef.current = chatSummaries;
+    }, [chatSummaries]);
 
     useEffect(() => {
         personRef.current = person;
@@ -116,6 +127,69 @@ const Conversations = ({ text }) => {
         loadUsers();
     }, [loadUsers]);
 
+    useEffect(() => {
+        const activePartnerSub = person?.sub;
+        if (!activePartnerSub) return;
+
+        const currentSummary = chatSummariesRef.current.find(
+            (summary) => summary.user?.sub === activePartnerSub
+        );
+
+        if (currentSummary && currentSummary.unreadCount > 0) {
+            pendingRollbackRef.current.set(activePartnerSub, currentSummary.unreadCount);
+            setChatSummaries((prev) =>
+                updateConversationUnreadCount(prev, {
+                    partnerSub: activePartnerSub,
+                    unreadCount: 0
+                })
+            );
+        }
+    }, [person?.sub]);
+
+    useEffect(() => {
+        if (!readSyncEvent || lastHandledReadSyncRef.current === readSyncEvent) {
+            return;
+        }
+
+        lastHandledReadSyncRef.current = readSyncEvent;
+        const { type, partnerSub, conversationId, minUnreadCount = 0 } = readSyncEvent;
+        if (!partnerSub && !conversationId) {
+            return;
+        }
+
+        if (type === 'confirmed') {
+            if (partnerSub) {
+                pendingRollbackRef.current.delete(partnerSub);
+            }
+            setChatSummaries((prev) =>
+                updateConversationUnreadCount(prev, {
+                    conversationId,
+                    partnerSub,
+                    unreadCount: 0
+                })
+            );
+            return;
+        }
+
+        if (type === 'failed' || type === 'cancelled') {
+            const priorUnread = partnerSub ? (pendingRollbackRef.current.get(partnerSub) || 0) : 0;
+            const restoredCount = Math.max(priorUnread, minUnreadCount);
+            if (partnerSub) {
+                pendingRollbackRef.current.delete(partnerSub);
+            }
+
+            if (restoredCount > 0) {
+                setChatSummaries((prev) =>
+                    updateConversationUnreadCount(prev, {
+                        conversationId,
+                        partnerSub,
+                        unreadCount: restoredCount
+                    })
+                );
+            }
+        }
+    }, [readSyncEvent]);
+
     const handleConversationMessage = useCallback(async (message) => {
         if (!message || message.isIncognito || !account?.sub) {
             return;
@@ -148,11 +222,24 @@ const Conversations = ({ text }) => {
             }
         }
 
+        const activePersonSub = personRef.current?.sub || null;
+        if (
+            message.senderId !== account.sub &&
+            activePersonSub === otherUserSub &&
+            pendingRollbackRef.current.has(otherUserSub)
+        ) {
+            pendingRollbackRef.current.set(
+                otherUserSub,
+                pendingRollbackRef.current.get(otherUserSub) + 1
+            );
+        }
+
         setChatSummaries((prev) =>
             upsertConversationSummary(prev, {
                 message,
                 accountSub: account.sub,
-                partnerUser
+                partnerUser,
+                activePersonSub
             })
         );
     }, [account?.sub]);

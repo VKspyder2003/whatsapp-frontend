@@ -135,11 +135,11 @@ const UnreadCount = styled(Box)`
 const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedAt, conversationId }) => {
     const url = getProfilePictureUrl(user, emptyProfilePicture);
 
-    const { person, setPerson, account, newMessageFlag, updateMessage, activeUsers, readConversationId } = useContext(AccountContext);
+    const { person, setPerson, account, newMessageFlag, updateMessage, activeUsers } = useContext(AccountContext);
 
     const isUserOnline = Boolean(activeUsers?.find((u) => u.sub === user.sub));
     const isSelected = Boolean(person?.sub && person.sub === user.sub);
-    const effectiveUnreadCount = readConversationId === conversationId ? 0 : unreadCount;
+    const effectiveUnreadCount = unreadCount;
     const hasUnread = effectiveUnreadCount > 0;
 
     const [message, setMessage] = useState(lastMessage ? {
