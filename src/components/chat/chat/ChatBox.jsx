@@ -113,7 +113,7 @@ const ChatBox = () => {
         return () => {
             isMounted = false;
         };
-    }, [account?.sub, person?.sub]);
+    }, [account?.sub, person?.sub, setReadConversationId]);
 
     return (
         <Container>

@@ -165,7 +165,7 @@ const Footer = ({
             }
         };
         getImage();
-    }, [file]);
+    }, [file, setFile, setImage, setValue]);
 
     const onFileChange = (e) => {
         const selectedFile = e.target.files[0];

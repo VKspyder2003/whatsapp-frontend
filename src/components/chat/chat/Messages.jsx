@@ -130,17 +130,20 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             }
         };
 
-        socket.current?.on('getMessage', handleIncoming);
+        const socketInstance = socket.current;
+        socketInstance?.on('getMessage', handleIncoming);
         return () => {
-            socket.current?.off('getMessage', handleIncoming);
+            socketInstance?.off('getMessage', handleIncoming);
         };
     }, [socket, setMessages]);
+
+    const conversationId = conversation?._id;
 
     useEffect(() => {
         const getMessageDetails = async () => {
             try {
-                if (conversation && conversation._id) {
-                    const data = await getMessages(conversation._id);
+                if (conversationId) {
+                    const data = await getMessages(conversationId);
                     setMessages(data || []);
                 }
             } catch (error) {
@@ -152,12 +155,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
 
         setIsLoading(true);
         setSendError('');
-        if (conversation && conversation._id) {
+        if (conversationId) {
             getMessageDetails();
         } else {
             setIsLoading(false);
         }
-    }, [person._id, conversation?._id]);
+    }, [person._id, conversationId, setMessages]);
 
     useEffect(() => {
         scrollRef.current?.scrollIntoView({ behavior: "smooth" });

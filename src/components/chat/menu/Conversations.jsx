@@ -61,9 +61,8 @@ const Conversations = ({ text }) => {
     const [chatSummaries, setChatSummaries] = useState([]);
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [refreshKey, setRefreshKey] = useState(0);
 
-    const { account, socket, newMessageFlag, updateMessage, readConversationId } = useContext(AccountContext);
+    const { account, socket } = useContext(AccountContext);
 
     const loadUsers = useCallback(async () => {
         try {
