@@ -108,14 +108,16 @@ const Status = styled(Typography, {
     gap: '6px',
     lineHeight: 1.25,
 
-    '&::before': {
-        content: '""',
-        width: '7px',
-        height: '7px',
-        backgroundColor: isOnline ? tokens.colors.online : tokens.colors.offline,
-        borderRadius: '50%',
-        flexShrink: 0,
-    }
+    ...(isOnline && {
+        '&::before': {
+            content: '""',
+            width: '7px',
+            height: '7px',
+            backgroundColor: tokens.colors.online,
+            borderRadius: '50%',
+            flexShrink: 0,
+        }
+    })
 }));
 
 const RightContainer = styled(Box)`

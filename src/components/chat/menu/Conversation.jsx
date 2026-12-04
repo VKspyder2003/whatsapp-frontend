@@ -49,18 +49,16 @@ const Image = styled('img')({
     border: `1px solid ${tokens.colors.border}`,
 });
 
-const OnlineBadge = styled(Box, {
-    shouldForwardProp: (prop) => prop !== 'isOnline'
-})(({ isOnline }) => ({
+const OnlineBadge = styled(Box)({
     position: 'absolute',
     width: '11px',
     height: '11px',
     borderRadius: '50%',
-    backgroundColor: isOnline ? tokens.colors.online : '#CBD5E1',
+    backgroundColor: tokens.colors.online,
     border: `2px solid ${tokens.colors.surface}`,
     bottom: 0,
     right: 0,
-}));
+});
 
 const Details = styled(Box)`
     flex: 1;
@@ -216,7 +214,7 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
                     referrerPolicy="no-referrer"
                     style={{ display: isLoading ? 'none' : 'block' }}
                 />
-                <OnlineBadge isOnline={isUserOnline} />
+                {isUserOnline && <OnlineBadge />}
             </AvatarSlot>
 
             <Details>
