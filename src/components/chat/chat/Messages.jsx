@@ -4,7 +4,7 @@ import { VisibilityOff } from "@mui/icons-material";
 import { toast } from "react-toastify";
 
 import { AccountContext } from '../../../context/AccountProvider';
-import { getMessages, markMessagesRead, newMessage } from "../../../service/api";
+import { getMessages, markMessagesRead, newMessage, uploadFile } from "../../../service/api";
 import { tokens } from "../../../theme/theme";
 
 import Footer from "./Footer";
@@ -89,14 +89,15 @@ const DateBadge = styled(Typography)`
 const Messages = ({ person, conversation, messages, setMessages, isIncognito }) => {
     const [value, setValue] = useState('');
     const [file, setFile] = useState(null);
-    const [image, setImage] = useState('');
     const [isLoading, setIsLoading] = useState(true);
+    const [isUploading, setIsUploading] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const [sendError, setSendError] = useState('');
 
     const scrollRef = useRef();
     const activeChatRef = useRef({});
     const isSendingRef = useRef(false);
+    const uploadedAttachmentRef = useRef(null);
 
     const { account, socket, setLastSentMessage, setReadSyncEvent } = useContext(AccountContext);
 
@@ -189,6 +190,18 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
         scrollRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
+    const handleSelectFile = (selectedFile) => {
+        setFile(selectedFile);
+        uploadedAttachmentRef.current = null;
+        setSendError('');
+    };
+
+    const handleRemoveFile = () => {
+        setFile(null);
+        uploadedAttachmentRef.current = null;
+        setSendError('');
+    };
+
     const sendText = async (event) => {
         const isEnter = event === 'send' || event?.key === 'Enter' || event?.keyCode === 13 || event?.which === 13;
         if (!isEnter || isSendingRef.current) {
@@ -196,25 +209,10 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
         }
 
         const trimmedValue = value?.trim() || '';
-        const isFileMessage = !!file;
-        const messageText = isFileMessage ? image : trimmedValue;
+        const isFileMessage = Boolean(file);
 
-        if (!messageText || messageText.trim() === '') {
+        if (!isFileMessage && trimmedValue === '') {
             return;
-        }
-
-        const message = {
-            senderId: account.sub,
-            receiverId: person.sub,
-            conversationId: conversation?._id,
-            type: isFileMessage ? 'file' : 'text',
-            text: messageText,
-            createdAt: Date.now(),
-            isIncognito
-        };
-
-        if (isIncognito) {
-            message._id = `local-${Date.now()}`;
         }
 
         isSendingRef.current = true;
@@ -222,6 +220,61 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
         setSendError('');
 
         try {
+            let attachmentMetadata = null;
+
+            if (isFileMessage) {
+                attachmentMetadata = uploadedAttachmentRef.current;
+
+                if (!attachmentMetadata) {
+                    setIsUploading(true);
+                    const formData = new FormData();
+                    formData.append('name', file.name);
+                    formData.append('file', file);
+
+                    const uploadResponse = await uploadFile(formData);
+                    const rawUpload = uploadResponse?.data;
+                    const normalizedUpload = typeof rawUpload === 'string'
+                        ? {
+                            url: rawUpload,
+                            filename: file.name,
+                            mimeType: file.type,
+                            size: file.size
+                        }
+                        : rawUpload && typeof rawUpload === 'object' && rawUpload.url
+                            ? {
+                                fileId: rawUpload.fileId,
+                                url: rawUpload.url,
+                                filename: rawUpload.filename || file.name,
+                                mimeType: rawUpload.mimeType || file.type,
+                                size: typeof rawUpload.size === 'number' ? rawUpload.size : file.size
+                            }
+                            : null;
+
+                    if (!normalizedUpload?.url) {
+                        throw new Error('Unable to upload attachment. Please try again.');
+                    }
+
+                    attachmentMetadata = normalizedUpload;
+                    uploadedAttachmentRef.current = attachmentMetadata;
+                    setIsUploading(false);
+                }
+            }
+
+            const message = {
+                senderId: account.sub,
+                receiverId: person.sub,
+                conversationId: conversation?._id,
+                type: isFileMessage ? 'file' : 'text',
+                text: isFileMessage ? trimmedValue : trimmedValue,
+                ...(isFileMessage && attachmentMetadata ? { attachment: attachmentMetadata } : {}),
+                createdAt: Date.now(),
+                isIncognito
+            };
+
+            if (isIncognito) {
+                message._id = `local-${Date.now()}`;
+            }
+
             if (!isIncognito) {
                 const response = await newMessage(message);
                 const savedMessage = response?.data;
@@ -235,15 +288,17 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 socket.current?.emit('sendMessage', message);
                 setMessages((prev) => [...prev, message]);
             }
+
             setValue('');
             setFile(null);
-            setImage('');
+            uploadedAttachmentRef.current = null;
         } catch (error) {
             console.error('Failed to send message:', error);
             const errorMessage = error?.message || 'Failed to send message. Please try again.';
             setSendError(errorMessage);
             toast.error(errorMessage);
         } finally {
+            setIsUploading(false);
             isSendingRef.current = false;
             setIsSending(false);
         }
@@ -323,8 +378,9 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 setValue={setValue}
                 value={value}
                 file={file}
-                setFile={setFile}
-                setImage={setImage}
+                onSelectFile={handleSelectFile}
+                onRemoveFile={handleRemoveFile}
+                isUploading={isUploading}
                 isSending={isSending}
                 sendError={sendError}
                 onClearSendError={() => setSendError('')}

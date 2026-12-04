@@ -99,6 +99,7 @@ export const upsertConversationSummary = (
         conversationId: message.conversationId,
         text: message.text,
         type: message.type,
+        ...(message.attachment ? { attachment: message.attachment } : {}),
         createdAt: timestamp,
     };
 

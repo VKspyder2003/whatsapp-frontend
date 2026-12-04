@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, InputBase, styled, Typography, CircularProgress, Tooltip, IconButton } from "@mui/material";
-import { EmojiEmotionsOutlined, AttachFile, Send, Close, InsertDriveFile, ErrorOutline } from "@mui/icons-material";
+import { EmojiEmotionsOutlined, AttachFile, Send, Close, InsertDriveFile, PictureAsPdf, ImageOutlined, ErrorOutline } from "@mui/icons-material";
 
-import { uploadFile } from "../../../service/api";
+import { SUPPORTED_FILE_ACCEPT, formatFileSize, validateLocalAttachment } from "../../../utils/common-utils";
 import { tokens } from "../../../theme/theme";
 
 import EmojiPicker from "./EmojiPicker";
@@ -84,12 +84,32 @@ const FileInfo = styled(Box)`
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 8px 12px;
-    margin: 0 6px 6px;
+    padding: 8px 10px;
+    margin: 8px 8px 2px;
     background-color: ${tokens.colors.surface};
     border: 1px solid ${tokens.colors.border};
     border-radius: ${tokens.radii.md};
-    gap: 8px;
+    gap: 10px;
+`;
+
+const PreviewThumb = styled('img')({
+    width: 36,
+    height: 36,
+    borderRadius: '8px',
+    objectFit: 'cover',
+    flexShrink: 0,
+    border: `1px solid ${tokens.colors.border}`,
+});
+
+const AttachmentIconBox = styled(Box)`
+    width: 36px;
+    height: 36px;
+    border-radius: 8px;
+    background-color: ${tokens.colors.surfaceMuted};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
 `;
 
 const ActionButton = styled(IconButton)`
@@ -129,65 +149,68 @@ const Footer = ({
     setValue,
     value,
     file,
-    setFile,
-    setImage,
+    onSelectFile,
+    onRemoveFile,
+    isUploading = false,
     isSending = false,
     sendError = '',
     onClearSendError
 }) => {
     const [emojiAnchorEl, setEmojiAnchorEl] = useState(null);
-    const [uploading, setUploading] = useState(false);
     const [fileError, setFileError] = useState('');
-    const [fileName, setFileName] = useState('');
+    const [localPreviewUrl, setLocalPreviewUrl] = useState('');
+    const [previewError, setPreviewError] = useState(false);
 
-    const allowedTypes = ['image/png', 'image/jpeg', 'image/jpg', 'application/pdf'];
+    const fileInputRef = useRef(null);
+
+    const isBusy = isUploading || isSending;
+    const isPdf = Boolean(file && (file.type === 'application/pdf' || /\.pdf$/i.test(file.name)));
+    const isImage = Boolean(file && !isPdf && (file.type?.startsWith('image/') || /\.(png|jpe?g)$/i.test(file.name)));
+    const formattedSize = file ? formatFileSize(file.size) : '';
 
     useEffect(() => {
-        const getImage = async () => {
-            if (file) {
-                setUploading(true);
-                setFileError('');
-                try {
-                    const data = new FormData();
-                    data.append("name", file.name);
-                    data.append("file", file);
+        setPreviewError(false);
 
-                    const response = await uploadFile(data);
-                    setImage(response.data);
-                    setFileName(file.name);
-                } catch (error) {
-                    setFileError('Unable to upload file. Please try a different file.');
-                    setFile(null);
-                    setValue('');
-                } finally {
-                    setUploading(false);
-                }
+        if (!file || !isImage || typeof URL.createObjectURL !== 'function') {
+            setLocalPreviewUrl('');
+            return undefined;
+        }
+
+        const objectUrl = URL.createObjectURL(file);
+        setLocalPreviewUrl(objectUrl);
+
+        return () => {
+            if (typeof URL.revokeObjectURL === 'function') {
+                URL.revokeObjectURL(objectUrl);
             }
         };
-        getImage();
-    }, [file, setFile, setImage, setValue]);
+    }, [file, isImage]);
 
     const onFileChange = (e) => {
-        const selectedFile = e.target.files[0];
+        const selectedFile = e.target.files?.[0];
+        if (e.target) {
+            e.target.value = '';
+        }
+
         if (!selectedFile) {
             return;
         }
 
-        if (!allowedTypes.includes(selectedFile.type)) {
-            setFileError('Only JPG, PNG, and PDF files are supported.');
-            setFile(null);
-            setValue('');
-            setFileName('');
+        const validation = validateLocalAttachment(selectedFile);
+        if (!validation.valid) {
+            setFileError(validation.message);
+            onSelectFile?.(null);
             return;
         }
 
         setFileError('');
-        setValue(selectedFile.name);
-        setFile(selectedFile);
-        setFileName(selectedFile.name);
+        if (sendError && onClearSendError) {
+            onClearSendError();
+        }
+        onSelectFile?.(selectedFile);
     };
 
-    const canSend = (value.trim() !== '' || fileName) && !uploading && !fileError && !isSending;
+    const canSend = (value.trim() !== '' || Boolean(file)) && !isBusy;
 
     const handleSend = () => {
         if (canSend) {
@@ -203,11 +226,15 @@ const Footer = ({
         setEmojiAnchorEl(null);
     };
 
-    const handleRemoveFile = () => {
-        setFile(null);
-        setFileName('');
-        setValue('');
+    const handleRemoveAttachment = () => {
         setFileError('');
+        if (fileInputRef.current) {
+            fileInputRef.current.value = '';
+        }
+        if (sendError && onClearSendError) {
+            onClearSendError();
+        }
+        onRemoveFile?.();
     };
 
     return (
@@ -218,6 +245,7 @@ const Footer = ({
                         size="small"
                         aria-label="Add emoji"
                         onClick={handleEmojiClick}
+                        disabled={isBusy}
                         sx={emojiAnchorEl ? { color: tokens.colors.primary, backgroundColor: tokens.colors.primarySoft } : undefined}
                     >
                         <EmojiEmotionsOutlined fontSize="small" />
@@ -229,33 +257,99 @@ const Footer = ({
                         size="small"
                         component="label"
                         aria-label="Attach file"
+                        disabled={isBusy}
                     >
                         <AttachFile fontSize="small" />
                         <input
+                            ref={fileInputRef}
                             type="file"
+                            accept={SUPPORTED_FILE_ACCEPT}
                             style={{ display: 'none' }}
                             onChange={onFileChange}
+                            disabled={isBusy}
                         />
                     </ActionButton>
                 </Tooltip>
 
                 <Search>
+                    {file && (
+                        <FileInfo data-testid="composer-attachment-preview">
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: 1 }}>
+                                {isImage && localPreviewUrl && !previewError ? (
+                                    <PreviewThumb
+                                        src={localPreviewUrl}
+                                        alt={file.name}
+                                        onError={() => setPreviewError(true)}
+                                    />
+                                ) : (
+                                    <AttachmentIconBox>
+                                        {isPdf ? (
+                                            <PictureAsPdf sx={{ fontSize: 20, color: tokens.colors.danger }} />
+                                        ) : isImage ? (
+                                            <ImageOutlined sx={{ fontSize: 20, color: tokens.colors.primary }} />
+                                        ) : (
+                                            <InsertDriveFile sx={{ fontSize: 20, color: tokens.colors.primary }} />
+                                        )}
+                                    </AttachmentIconBox>
+                                )}
+
+                                <Box sx={{ minWidth: 0, flex: 1 }}>
+                                    <Typography
+                                        variant="caption"
+                                        noWrap
+                                        title={file.name}
+                                        sx={{
+                                            display: 'block',
+                                            color: tokens.colors.textPrimary,
+                                            fontSize: '12.5px',
+                                            fontWeight: 600
+                                        }}
+                                    >
+                                        {file.name}
+                                    </Typography>
+                                    <Typography
+                                        variant="caption"
+                                        sx={{ display: 'block', color: tokens.colors.textMuted, fontSize: '11px' }}
+                                    >
+                                        {isUploading
+                                            ? 'Uploading attachment...'
+                                            : isPdf
+                                                ? `PDF Document${formattedSize ? ` · ${formattedSize}` : ''}`
+                                                : isImage
+                                                    ? `Image${formattedSize ? ` · ${formattedSize}` : ''}`
+                                                    : `Document${formattedSize ? ` · ${formattedSize}` : ''}`}
+                                    </Typography>
+                                </Box>
+
+                                {isBusy && <CircularProgress size={16} />}
+                            </Box>
+
+                            <IconButton
+                                size="small"
+                                aria-label="Remove attachment"
+                                onClick={handleRemoveAttachment}
+                                disabled={isBusy}
+                                sx={{ p: 0.4, color: tokens.colors.textMuted }}
+                            >
+                                <Close sx={{ fontSize: 16 }} />
+                            </IconButton>
+                        </FileInfo>
+                    )}
+
                     <InputField
-                        placeholder="Type a message..."
+                        placeholder={file ? "Add a caption (optional)..." : "Type a message..."}
                         onChange={(e) => {
                             setValue(e.target.value);
                             if (sendError && onClearSendError) {
                                 onClearSendError();
                             }
-                            if (file) {
-                                setFile(null);
-                                setFileName('');
-                            }
                         }}
                         onKeyDown={(e) => sendText(e)}
                         value={value}
+                        disabled={isBusy}
                         inputProps={{ 'aria-label': 'type a message' }}
                     />
+
                     <EmojiPicker
                         anchorEl={emojiAnchorEl}
                         onSelect={(emoji) => {
@@ -263,22 +357,9 @@ const Footer = ({
                         }}
                         onClose={closeEmojiPicker}
                     />
-                    {fileName && (
-                        <FileInfo>
-                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }}>
-                                <InsertDriveFile sx={{ fontSize: 17, color: tokens.colors.primary, flexShrink: 0 }} />
-                                <Typography variant="caption" noWrap sx={{ color: tokens.colors.textPrimary, fontSize: '12.5px', fontWeight: 500 }}>
-                                    {fileName}
-                                </Typography>
-                                {uploading && <CircularProgress size={14} />}
-                            </Box>
-                            <IconButton size="small" aria-label="Remove attachment" onClick={handleRemoveFile} sx={{ p: 0.4, color: tokens.colors.textMuted }}>
-                                <Close sx={{ fontSize: 16 }} />
-                            </IconButton>
-                        </FileInfo>
-                    )}
+
                     {fileError && (
-                        <HelperText>
+                        <HelperText role="alert">
                             <ErrorOutline fontSize="small" />
                             <span>{fileError}</span>
                         </HelperText>
@@ -292,7 +373,7 @@ const Footer = ({
                 </Search>
             </InputContainer>
 
-            <Tooltip title={isSending ? "Sending message..." : canSend ? "Send message" : "Type a message first"} arrow>
+            <Tooltip title={isBusy ? "Sending message..." : canSend ? "Send message" : "Type a message first"} arrow>
                 <span>
                     <SendButton
                         onClick={handleSend}

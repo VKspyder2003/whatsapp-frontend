@@ -1,8 +1,9 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { Box, IconButton, Typography, styled } from "@mui/material";
-import { GetApp, PictureAsPdf } from "@mui/icons-material";
+import { GetApp, InsertDriveFile, PictureAsPdf } from "@mui/icons-material";
+import { toast } from "react-toastify";
 
-import { downloadMedia, formatDate } from "../../../utils/common-utils";
+import { downloadMedia, formatDate, formatFileSize, getMessageAttachmentInfo } from "../../../utils/common-utils";
 import { AccountContext } from "../../../context/AccountProvider";
 import { tokens } from "../../../theme/theme";
 
@@ -81,25 +82,40 @@ const PreviewImage = styled('img')({
     border: `1px solid ${tokens.colors.border}`,
 });
 
-const PdfCard = styled(Box)`
+const DocumentCard = styled(Box)`
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 8px 44px 8px 10px;
+    padding: 9px 10px;
     border-radius: ${tokens.radii.sm};
     background-color: rgba(15, 23, 42, 0.04);
     border: 1px solid ${tokens.colors.border};
-    min-width: 180px;
-    max-width: 280px;
+    min-width: 210px;
+    max-width: 300px;
 `;
 
-const DownloadButton = styled(IconButton)`
+const InlineDownloadButton = styled(IconButton)`
+    width: 32px;
+    height: 32px;
+    flex-shrink: 0;
+    background-color: ${tokens.colors.surface};
+    border: 1px solid ${tokens.colors.border};
+    color: ${tokens.colors.primary};
+    box-shadow: ${tokens.shadows.xs};
+
+    &:hover {
+        background-color: ${tokens.colors.primarySoft};
+        color: ${tokens.colors.primaryDark};
+    }
+`;
+
+const OverlayDownloadButton = styled(IconButton)`
     position: absolute;
     bottom: 8px;
     right: 8px;
-    width: 30px;
-    height: 30px;
-    background-color: rgba(255, 255, 255, 0.92);
+    width: 32px;
+    height: 32px;
+    background-color: rgba(255, 255, 255, 0.94);
     border: 1px solid ${tokens.colors.border};
     color: ${tokens.colors.primary};
     box-shadow: ${tokens.shadows.xs};
@@ -116,7 +132,7 @@ const Message = ({ message }) => {
 
     return (
         <Bubble>
-            {message.type === 'file' ? <ImageMessage message={message} /> : <TextMessage message={message} />}
+            {message.type === 'file' ? <AttachmentMessage message={message} /> : <TextMessage message={message} />}
         </Bubble>
     );
 };
@@ -128,37 +144,79 @@ const TextMessage = ({ message }) => (
     </>
 );
 
-const ImageMessage = ({ message }) => {
-    const isPdf = message?.text?.toLowerCase().includes('.pdf');
-    const filename = message?.text?.split('/').pop() || 'Attachment';
+const AttachmentMessage = ({ message }) => {
+    const [imageFailed, setImageFailed] = useState(false);
+
+    const attachmentInfo = getMessageAttachmentInfo(message);
+    const { url, filename, mimeType, size, isPdf, isImage, caption } = attachmentInfo;
+    const formattedSize = formatFileSize(size);
+    const showImageThumbnail = isImage && Boolean(url) && !imageFailed;
+
+    const handleDownload = async (event) => {
+        try {
+            await downloadMedia(event, { url, filename, mimeType });
+        } catch (error) {
+            console.error('Download failed:', error);
+            toast.error(error?.message || 'Unable to download attachment.');
+        }
+    };
+
+    const subtitle = isPdf
+        ? `PDF Document${formattedSize ? ` · ${formattedSize}` : ''}`
+        : isImage
+            ? `Image${formattedSize ? ` · ${formattedSize}` : ''}`
+            : `Document${formattedSize ? ` · ${formattedSize}` : ''}`;
 
     return (
         <>
             <MediaWrapper>
-                {isPdf ? (
-                    <PdfCard>
-                        <PictureAsPdf sx={{ fontSize: 32, color: tokens.colors.danger, flexShrink: 0 }} />
-                        <Box sx={{ minWidth: 0 }}>
-                            <Typography sx={{ fontSize: '13px', fontWeight: 600, color: tokens.colors.textPrimary }} noWrap>
+                {showImageThumbnail ? (
+                    <Box sx={{ position: 'relative' }}>
+                        <PreviewImage
+                            src={url}
+                            alt={filename}
+                            onError={() => setImageFailed(true)}
+                        />
+                        <OverlayDownloadButton
+                            size="small"
+                            aria-label={`Download ${filename}`}
+                            title={`Download ${filename}`}
+                            onClick={handleDownload}
+                        >
+                            <GetApp sx={{ fontSize: 16 }} />
+                        </OverlayDownloadButton>
+                    </Box>
+                ) : (
+                    <DocumentCard>
+                        {isPdf ? (
+                            <PictureAsPdf sx={{ fontSize: 32, color: tokens.colors.danger, flexShrink: 0 }} />
+                        ) : (
+                            <InsertDriveFile sx={{ fontSize: 30, color: tokens.colors.primary, flexShrink: 0 }} />
+                        )}
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                            <Typography
+                                sx={{ fontSize: '13px', fontWeight: 600, color: tokens.colors.textPrimary }}
+                                noWrap
+                                title={filename}
+                            >
                                 {filename}
                             </Typography>
                             <Typography sx={{ fontSize: '11px', color: tokens.colors.textMuted }}>
-                                PDF Document
+                                {subtitle}
                             </Typography>
                         </Box>
-                    </PdfCard>
-                ) : (
-                    <PreviewImage src={message.text} alt={filename} />
+                        <InlineDownloadButton
+                            size="small"
+                            aria-label={`Download ${filename}`}
+                            title={`Download ${filename}`}
+                            onClick={handleDownload}
+                        >
+                            <GetApp sx={{ fontSize: 16 }} />
+                        </InlineDownloadButton>
+                    </DocumentCard>
                 )}
 
-                <DownloadButton
-                    size="small"
-                    aria-label="Download attachment"
-                    title="Download"
-                    onClick={(e) => downloadMedia(e, message.text)}
-                >
-                    <GetApp sx={{ fontSize: 16 }} />
-                </DownloadButton>
+                {caption && <Text sx={{ mt: 0.25 }}>{caption}</Text>}
             </MediaWrapper>
             <Time>{formatDate(message.createdAt)}</Time>
         </>

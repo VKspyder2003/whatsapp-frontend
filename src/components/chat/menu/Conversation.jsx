@@ -4,7 +4,13 @@ import { Box, Skeleton, Typography, styled } from "@mui/material";
 import { AccountContext } from "../../../context/AccountProvider";
 import { setConversation, getConversation } from "../../../service/api";
 import { emptyProfilePicture } from "../../../constants/data";
-import { formatDate, formatJoinedDate, getProfilePictureUrl, setFallbackImage } from "../../../utils/common-utils";
+import {
+    formatConversationPreview,
+    formatDate,
+    formatJoinedDate,
+    getProfilePictureUrl,
+    setFallbackImage
+} from "../../../utils/common-utils";
 import { tokens } from "../../../theme/theme";
 
 const Component = styled(Box, {
@@ -143,7 +149,7 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
     const hasUnread = effectiveUnreadCount > 0;
 
     const [message, setMessage] = useState(lastMessage ? {
-        text: lastMessage.text,
+        ...lastMessage,
         timestamp: lastMessage.createdAt || conversationUpdatedAt
     } : {});
     const [isLoading, setIsLoading] = useState(true);
@@ -155,7 +161,7 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
     useEffect(() => {
         if (lastMessage) {
             setMessage({
-                text: lastMessage.text,
+                ...lastMessage,
                 timestamp: lastMessage.createdAt || conversationUpdatedAt
             });
             return;
@@ -182,13 +188,7 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
         setIsLoading(false);
     };
 
-    const previewLabel = message?.text?.includes('whatsapp-backend')
-        ? 'Media'
-        : message && message.text
-            ? message.text.length > 35
-                ? message.text.substring(0, 35) + '...'
-                : message.text
-            : '';
+    const previewLabel = formatConversationPreview(message);
 
     return (
         <Component
@@ -222,7 +222,7 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
                     <NameText noWrap hasUnread={hasUnread} isSelected={isSelected}>
                         {user.name}
                     </NameText>
-                    {message?.text && (
+                    {Boolean(previewLabel && message?.timestamp) && (
                         <Timestamp hasUnread={hasUnread}>
                             {formatDate(message?.timestamp)}
                         </Timestamp>
