@@ -1,68 +1,65 @@
 import { useState, useContext } from 'react';
-
-import InfoDrawer from '../../drawer/InfoDrawer';
-import LogoutConfirmationModal from '../../modals/LogoutConfirmationModal';
-import { AccountContext } from '../../../context/AccountProvider';
-
-// Updated MUI Imports
-import { MoreVert as MoreVertIcon } from '@mui/icons-material';
-import AccountCircleOutlinedIcon from '@mui/icons-material/AccountCircleOutlined';
-import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined';
+import { MoreVert as MoreVertIcon, AccountCircleOutlined as AccountCircleOutlinedIcon, LogoutOutlined as LogoutOutlinedIcon } from '@mui/icons-material';
 import { Menu, MenuItem, ListItemIcon, ListItemText, IconButton, Divider } from '@mui/material';
 
-const HeaderMenu = () => {
-    // Renamed 'open' to 'anchorEl' to properly store the HTML element
+import LogoutConfirmationModal from '../../modals/LogoutConfirmationModal';
+import { AccountContext } from '../../../context/AccountProvider';
+import { tokens } from '../../../theme/theme';
+
+const HeaderMenu = ({ setOpenDrawer }) => {
     const [anchorEl, setAnchorEl] = useState(null);
-    const isOpen = Boolean(anchorEl); 
-    
-    const [openDrawer, setOpenDrawer] = useState(false);
     const [confirmationModalOpen, setConfirmationModalOpen] = useState(false);
-    
+
     const { setAccount } = useContext(AccountContext);
+    const isOpen = Boolean(anchorEl);
 
     const handleClose = () => {
         setAnchorEl(null);
-    }
+    };
 
     const handleClick = (event) => {
         setAnchorEl(event.currentTarget);
-    }
+    };
 
-    const toggleDrawer = () => {
-        setOpenDrawer(true);
-    }
+    const handleOpenProfile = () => {
+        handleClose();
+        setOpenDrawer?.(true);
+    };
 
     const handleLogout = () => {
         setAccount(null);
         handleClose();
-    }
+    };
 
     const handleLogoutConfirmation = () => {
         setConfirmationModalOpen(true);
         handleClose();
-    }
+    };
 
     const closeConfirmationModal = () => {
         setConfirmationModalOpen(false);
-    }
+    };
 
     return (
         <>
-            {/* Wrapped MoreVert in an IconButton for better accessibility and click ripple */}
             <IconButton
                 onClick={handleClick}
                 title="More Options"
                 aria-label="More Options"
+                size="small"
                 sx={{
-                    width: 40,
-                    height: 40,
-                    p: 0,
-                    color: '#54656f'
+                    width: 36,
+                    height: 36,
+                    color: tokens.colors.textSecondary,
+                    '&:hover': {
+                        backgroundColor: tokens.colors.surfaceMuted,
+                        color: tokens.colors.textPrimary,
+                    },
                 }}
             >
                 <MoreVertIcon fontSize="small" />
             </IconButton>
-            
+
             <Menu
                 anchorEl={anchorEl}
                 open={isOpen}
@@ -72,76 +69,68 @@ const HeaderMenu = () => {
                 PaperProps={{
                     elevation: 0,
                     sx: {
-                        overflow: 'visible',
-                        filter: 'drop-shadow(0px 4px 12px rgba(0,0,0,0.1))',
-                        mt: 1.5,
-                        borderRadius: '12px',
+                        mt: 1,
+                        borderRadius: tokens.radii.md,
                         minWidth: '180px',
-                        '&::before': {
-                            content: '""',
-                            display: 'block',
-                            position: 'absolute',
-                            top: 0,
-                            right: 14,
-                            width: 10,
-                            height: 10,
-                            bgcolor: 'background.paper',
-                            transform: 'translateY(-50%) rotate(45deg)',
-                            zIndex: 0,
-                        },
+                        border: `1px solid ${tokens.colors.border}`,
+                        boxShadow: tokens.shadows.popover,
+                        py: 0.5,
                     },
                 }}
             >
-                {/* Profile Option */}
-                <MenuItem 
-                    onClick={() => { handleClose(); toggleDrawer(); }}
-                    sx={{ borderRadius: '8px', mx: 1, my: 0.5, px: 1.5 }}
+                <MenuItem
+                    onClick={handleOpenProfile}
+                    sx={{
+                        borderRadius: tokens.radii.sm,
+                        mx: 0.75,
+                        my: 0.25,
+                        px: 1.5,
+                        py: 1,
+                        '&:hover': { backgroundColor: tokens.colors.surfaceMuted },
+                    }}
                 >
-                    <ListItemIcon>
-                        <AccountCircleOutlinedIcon fontSize="small" color="primary" />
+                    <ListItemIcon sx={{ minWidth: '34px', color: tokens.colors.primary }}>
+                        <AccountCircleOutlinedIcon fontSize="small" />
                     </ListItemIcon>
-                    <ListItemText 
-                        primary="Profile" 
-                        primaryTypographyProps={{ fontSize: '14px', fontWeight: 500, color: '#4A4A4A' }} 
+                    <ListItemText
+                        primary="Profile"
+                        primaryTypographyProps={{ fontSize: '13.5px', fontWeight: 500, color: tokens.colors.textPrimary }}
                     />
                 </MenuItem>
 
-                <Divider sx={{ my: 0.5, mx: 1 }} />
+                <Divider sx={{ my: 0.5, mx: 1, borderColor: tokens.colors.borderSubtle }} />
 
-                {/* Logout Option */}
-                <MenuItem 
+                <MenuItem
                     onClick={handleLogoutConfirmation}
-                    sx={{ 
-                        borderRadius: '8px', 
-                        mx: 1, 
-                        my: 0.5, 
+                    sx={{
+                        borderRadius: tokens.radii.sm,
+                        mx: 0.75,
+                        my: 0.25,
                         px: 1.5,
-                        color: 'error.main',
+                        py: 1,
+                        color: tokens.colors.danger,
                         '&:hover': {
-                            backgroundColor: '#fee2e2', // Light red hover state
-                            color: 'error.dark'
-                        }
+                            backgroundColor: tokens.colors.dangerSoft,
+                        },
                     }}
                 >
-                    <ListItemIcon>
-                        <LogoutOutlinedIcon fontSize="small" color="error" />
+                    <ListItemIcon sx={{ minWidth: '34px', color: tokens.colors.danger }}>
+                        <LogoutOutlinedIcon fontSize="small" />
                     </ListItemIcon>
-                    <ListItemText 
-                        primary="Logout" 
-                        primaryTypographyProps={{ fontSize: '14px', fontWeight: 500 }} 
+                    <ListItemText
+                        primary="Logout"
+                        primaryTypographyProps={{ fontSize: '13.5px', fontWeight: 500 }}
                     />
                 </MenuItem>
             </Menu>
 
-            <InfoDrawer open={openDrawer} setOpen={setOpenDrawer} profile={true} />
-            
             <LogoutConfirmationModal
                 open={confirmationModalOpen}
                 handleClose={closeConfirmationModal}
                 handleLogout={handleLogout}
             />
         </>
-    )
-}
+    );
+};
 
 export default HeaderMenu;

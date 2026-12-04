@@ -1,11 +1,33 @@
 import { useCallback, useContext, useState, useEffect } from "react";
-
-import { Box, Typography, styled, Menu, MenuItem, Divider, ListItemIcon, ListItemText } from "@mui/material";
-import { MoreVert, Visibility, VisibilityOff, Person, DeleteOutline, VolumeOff, Flag } from "@mui/icons-material";
+import {
+    Box,
+    Typography,
+    styled,
+    Menu,
+    MenuItem,
+    Divider,
+    ListItemIcon,
+    ListItemText,
+    IconButton,
+    Tooltip,
+    Chip
+} from "@mui/material";
+import {
+    ArrowBack,
+    MoreVert,
+    Visibility,
+    VisibilityOff,
+    Person,
+    DeleteOutline,
+    VolumeOff,
+    Flag
+} from "@mui/icons-material";
 
 import { defaultProfilePicture } from "../../../constants/data";
 import { AccountContext } from "../../../context/AccountProvider";
 import { getProfilePictureUrl, setFallbackImage } from "../../../utils/common-utils";
+import { clearConversation } from "../../../service/api";
+import { tokens } from "../../../theme/theme";
 
 import ProfileModal from "../../modals/ProfileModal";
 import ClearChatConfirmationModal from "../../modals/ClearChatConfirmationModal";
@@ -13,146 +35,171 @@ import ClearChatConfirmationModal from "../../modals/ClearChatConfirmationModal"
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
-import { clearConversation } from "../../../service/api";
-
-
-const StyledMenu = styled(Menu)(() => ({
-    '& .MuiPaper-root': {
-        borderRadius: '8px',
-        boxShadow: '0 4px 16px rgba(0, 0, 0, 0.12)',
-        minWidth: '200px',
-    }
-}));
-
-const MenuOption = styled(MenuItem)(() => ({
-    fontSize: '13px',
-    padding: '10px 16px',
-    color: '#2c3e50',
-    transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-    borderRadius: '4px',
-    margin: '4px 8px',
-    
-    '&:hover': {
-        backgroundColor: '#f0f2f5',
-        paddingLeft: '18px',
+const Header = styled(Box)(({ theme }) => ({
+    height: tokens.layout.headerHeight,
+    minHeight: tokens.layout.headerHeight,
+    backgroundColor: tokens.colors.surface,
+    display: 'flex',
+    padding: '0 16px',
+    alignItems: 'center',
+    gap: '10px',
+    borderBottom: `1px solid ${tokens.colors.border}`,
+    boxShadow: tokens.shadows.xs,
+    zIndex: 2,
+    [theme.breakpoints.down('sm')]: {
+        padding: '0 10px',
+        gap: '6px',
     },
-    
-    '& .MuiListItemIcon-root': {
-        minWidth: '36px',
-        color: '#1b8e5c',
-    }
 }));
 
-const DangerMenuOption = styled(MenuItem)(() => ({
-    fontSize: '13px',
-    padding: '10px 16px',
-    color: '#d32f2f',
-    transition: 'all 0.2s ease',
-    borderRadius: '4px',
-    margin: '4px 8px',
-    
-    '&:hover': {
-        backgroundColor: '#ffebee',
-        paddingLeft: '18px',
+const BackButton = styled(IconButton)(({ theme }) => ({
+    display: 'none',
+    width: 36,
+    height: 36,
+    color: tokens.colors.textSecondary,
+    [theme.breakpoints.down('md')]: {
+        display: 'inline-flex',
     },
-    
-    '& .MuiListItemIcon-root': {
-        minWidth: '36px',
-        color: '#d32f2f',
-    }
+    '&:hover': {
+        backgroundColor: tokens.colors.surfaceMuted,
+        color: tokens.colors.textPrimary,
+    },
 }));
 
-const Header = styled(Box)`
-    height: 56px;
-    background: linear-gradient(135deg, #f5f5f5 0%, #ededed 100%);
+const ContactTrigger = styled(Box)`
     display: flex;
-    padding: 8px 20px;
     align-items: center;
-    border-bottom: 1px solid #d0d0d0;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.08);
+    gap: 12px;
+    min-width: 0;
+    cursor: pointer;
+    padding: 4px 8px 4px 4px;
+    border-radius: ${tokens.radii.md};
+    transition: ${tokens.transitions.fast};
+
+    &:hover {
+        background-color: ${tokens.colors.surfaceMuted};
+    }
 `;
 
 const Image = styled('img')({
-    width: 44,
-    height: 44,
+    width: 40,
+    height: 40,
     objectFit: 'cover',
     borderRadius: '50%',
-    cursor: 'pointer',
-    transition: 'all 0.2s ease',
-    border: '2px solid transparent',
-    '&:hover': {
-        border: '2px solid #1b8e5c',
-        transform: 'scale(1.05)'
-    }
-})
+    flexShrink: 0,
+    border: `1px solid ${tokens.colors.border}`,
+});
 
 const Name = styled(Typography)`
-    margin-left: 12px !important;
-    cursor: pointer;
-    font-weight: 500;
-    transition: all 0.2s ease;
-    
-    &:hover {
-        color: #1b8e5c;
-    }
-`;
-
-const RightContainer = styled(Box)`
-    margin-left: auto;
-    display: flex;
-    gap: 8px;
-    align-items: center;
-    
-    & > svg {
-        padding: 8px;
-        font-size: 22px;
-        color: #555;
-        cursor: pointer;
-        border-radius: 50%;
-        transition: all 0.2s ease;
-        
-        &:hover {
-            background-color: rgba(27, 142, 92, 0.08);
-            color: #1b8e5c;
-            transform: scale(1.1);
-        }
-        
-        &:active {
-            transform: scale(0.95);
-        }
-    }
+    font-size: 15px;
+    font-weight: 600;
+    color: ${tokens.colors.textPrimary};
+    line-height: 1.25;
 `;
 
 const Status = styled(Typography, {
     shouldForwardProp: (prop) => prop !== 'isOnline'
 })(({ isOnline }) => ({
-    fontSize: '12px !important',
-    color: 'rgb(0, 0, 0, 0.6) !important',
-    marginLeft: '4px !important',
+    fontSize: '12px',
+    color: isOnline ? tokens.colors.primary : tokens.colors.textMuted,
+    fontWeight: 500,
     display: 'flex',
     alignItems: 'center',
-    gap: '4px',
-    
+    gap: '6px',
+    lineHeight: 1.25,
+
     '&::before': {
         content: '""',
-        width: '6px',
-        height: '6px',
-        backgroundColor: isOnline ? '#4caf50' : '#f44336',
-        borderRadius: '50%'
+        width: '7px',
+        height: '7px',
+        backgroundColor: isOnline ? tokens.colors.online : tokens.colors.offline,
+        borderRadius: '50%',
+        flexShrink: 0,
+    }
+}));
+
+const RightContainer = styled(Box)`
+    margin-left: auto;
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-shrink: 0;
+`;
+
+const HeaderIconButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'active'
+})(({ active }) => ({
+    width: 36,
+    height: 36,
+    color: active ? tokens.colors.primary : tokens.colors.textSecondary,
+    backgroundColor: active ? tokens.colors.primarySoft : 'transparent',
+    transition: tokens.transitions.fast,
+
+    '&:hover': {
+        backgroundColor: active ? '#D5ECE7' : tokens.colors.surfaceMuted,
+        color: active ? tokens.colors.primaryDark : tokens.colors.textPrimary,
+    },
+}));
+
+const StyledMenu = styled(Menu)(() => ({
+    '& .MuiPaper-root': {
+        borderRadius: tokens.radii.md,
+        border: `1px solid ${tokens.colors.border}`,
+        boxShadow: tokens.shadows.popover,
+        minWidth: '200px',
+        padding: '4px 0',
+        marginTop: '6px',
+    }
+}));
+
+const MenuOption = styled(MenuItem)(() => ({
+    fontSize: '13.5px',
+    fontWeight: 500,
+    padding: '9px 14px',
+    color: tokens.colors.textPrimary,
+    borderRadius: tokens.radii.sm,
+    margin: '2px 6px',
+    transition: tokens.transitions.fast,
+
+    '&:hover': {
+        backgroundColor: tokens.colors.surfaceMuted,
+    },
+
+    '& .MuiListItemIcon-root': {
+        minWidth: '34px',
+        color: tokens.colors.primary,
+    }
+}));
+
+const DangerMenuOption = styled(MenuItem)(() => ({
+    fontSize: '13.5px',
+    fontWeight: 500,
+    padding: '9px 14px',
+    color: tokens.colors.danger,
+    borderRadius: tokens.radii.sm,
+    margin: '2px 6px',
+    transition: tokens.transitions.fast,
+
+    '&:hover': {
+        backgroundColor: tokens.colors.dangerSoft,
+    },
+
+    '& .MuiListItemIcon-root': {
+        minWidth: '34px',
+        color: tokens.colors.danger,
     }
 }));
 
 const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito }) => {
-
     const url = getProfilePictureUrl(person, defaultProfilePicture);
 
-    const { activeUsers, socket, account, setUpdateMessage } = useContext(AccountContext)
+    const { activeUsers, socket, account, setPerson, setUpdateMessage } = useContext(AccountContext);
 
     const [open, setOpen] = useState(null);
     const [isModalOpen, setModalOpen] = useState(false);
     const [showConfirmationModal, setShowConfirmationModal] = useState(false);
 
-    const isUserOnline = activeUsers?.find(user => user.sub === person.sub);
+    const isUserOnline = Boolean(activeUsers?.find((user) => user.sub === person.sub));
 
     const handleIncognitoUpdate = useCallback(({ participants, isIncognito: nextIncognitoState, changedBy }) => {
         const isCurrentConversation = participants?.includes(account.sub) && participants?.includes(person.sub);
@@ -176,22 +223,19 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
         };
     }, [socket, handleIncognitoUpdate]);
 
-
     const handleClick = (event) => {
-        setOpen(event.target)
-    }
+        setOpen(event.currentTarget);
+    };
 
     const handleClose = () => {
         setOpen(null);
-    }
+    };
 
     const handleNameClick = () => {
-        // console.log("Modal toggled");
         setModalOpen(true);
     };
 
     const handleCloseModal = () => {
-        // console.log("Modal closed");
         setModalOpen(false);
     };
 
@@ -199,7 +243,7 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
         setShowConfirmationModal(true);
     };
 
-    const handleClearChat = async ()=> {
+    const handleClearChat = async () => {
         try {
             if (messages.length === 0) {
                 toast.error('Chats are already empty');
@@ -208,8 +252,8 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
             const result = await clearConversation(messages[0]?.conversationId, { senderId: account.sub, receiverId: person.sub });
             if (result) {
                 setMessages([]);
-                setUpdateMessage(prev => !prev)
-                toast('Chats Cleared Successfully')
+                setUpdateMessage((prev) => !prev);
+                toast('Chats Cleared Successfully');
             } else {
                 toast.error("Failed to clear the chat. Please try again.");
             }
@@ -217,7 +261,7 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
             console.error("Error while clearing chat:", error);
             toast.error("An error occurred. Please try again later.");
         }
-    }
+    };
 
     const toggleIncognito = () => {
         const newIncognitoState = !isIncognito;
@@ -228,77 +272,131 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
         });
     };
 
-
     return (
         <Header>
-            <Image
-                title="View Profile"
+            <BackButton
+                aria-label="Back to chats"
+                onClick={() => setPerson({})}
+                size="small"
+            >
+                <ArrowBack fontSize="small" />
+            </BackButton>
+
+            <ContactTrigger
                 onClick={handleNameClick}
-                src={url}
-                alt="dp"
-                onError={(event) => setFallbackImage(event, defaultProfilePicture)}
-                referrerPolicy="no-referrer"
-            />
-            <Box>
-                <Name onClick={handleNameClick}>{person.name}</Name>
-                <Status isOnline={isUserOnline}>
-                    {isUserOnline ? 'Online' : 'Offline'}
-                </Status>
-            </Box>
+                role="button"
+                tabIndex={0}
+                title="View Profile"
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        handleNameClick();
+                    }
+                }}
+            >
+                <Image
+                    src={url}
+                    alt={person.name || 'Contact'}
+                    onError={(event) => setFallbackImage(event, defaultProfilePicture)}
+                    referrerPolicy="no-referrer"
+                />
+                <Box sx={{ minWidth: 0 }}>
+                    <Name noWrap>{person.name}</Name>
+                    <Status isOnline={isUserOnline}>
+                        {isUserOnline ? 'Online' : 'Offline'}
+                    </Status>
+                </Box>
+            </ContactTrigger>
+
             <RightContainer>
-                {isIncognito ? (
-                    <VisibilityOff titleAccess="Incognito Off" onClick={() => { toggleIncognito(); }} />
-                ) : (
-                    <Visibility titleAccess="Incognito On" onClick={() => { toggleIncognito(); }} />
+                {isIncognito && (
+                    <Chip
+                        size="small"
+                        icon={<VisibilityOff sx={{ fontSize: '14px !important' }} />}
+                        label="Incognito"
+                        sx={{
+                            display: { xs: 'none', sm: 'inline-flex' },
+                            height: '26px',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            bgcolor: tokens.colors.incognitoBg,
+                            color: tokens.colors.incognitoText,
+                            '& .MuiChip-icon': { color: tokens.colors.incognitoText },
+                        }}
+                    />
                 )}
-                <MoreVert titleAccess="More Options" onClick={handleClick} />
+
+                <Tooltip title={isIncognito ? "Turn off incognito mode" : "Turn on incognito mode"} arrow>
+                    <HeaderIconButton
+                        active={isIncognito}
+                        aria-label={isIncognito ? "Incognito Off" : "Incognito On"}
+                        onClick={toggleIncognito}
+                        size="small"
+                    >
+                        {isIncognito ? <VisibilityOff fontSize="small" /> : <Visibility fontSize="small" />}
+                    </HeaderIconButton>
+                </Tooltip>
+
+                <Tooltip title="More options" arrow>
+                    <HeaderIconButton
+                        aria-label="More Options"
+                        onClick={handleClick}
+                        size="small"
+                    >
+                        <MoreVert fontSize="small" />
+                    </HeaderIconButton>
+                </Tooltip>
+
                 <StyledMenu
                     anchorEl={open}
                     keepMounted
                     open={Boolean(open)}
                     onClose={handleClose}
-                    anchorOrigin={{
-                        vertical: 'bottom',
-                        horizontal: 'right',
-                    }}
-                    transformOrigin={{
-                        vertical: 'top',
-                        horizontal: 'right',
-                    }}
+                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                    transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 >
                     <MenuOption onClick={() => { handleNameClick(); handleClose(); }}>
                         <ListItemIcon>
                             <Person fontSize="small" />
                         </ListItemIcon>
-                        <ListItemText>View Profile</ListItemText>
+                        <ListItemText primaryTypographyProps={{ fontSize: '13.5px', fontWeight: 500 }}>
+                            View Profile
+                        </ListItemText>
                     </MenuOption>
-                    
-                    <Divider style={{ margin: '8px 0', backgroundColor: '#e0e0e0' }} />
-                    
+
+                    <Divider sx={{ my: 0.5, mx: 1, borderColor: tokens.colors.borderSubtle }} />
+
                     <MenuOption onClick={() => { toast.info('Notifications muted for 8 hours'); handleClose(); }}>
                         <ListItemIcon>
                             <VolumeOff fontSize="small" />
                         </ListItemIcon>
-                        <ListItemText>Mute Notifications</ListItemText>
+                        <ListItemText primaryTypographyProps={{ fontSize: '13.5px', fontWeight: 500 }}>
+                            Mute Notifications
+                        </ListItemText>
                     </MenuOption>
-                    
+
                     <MenuOption onClick={() => { clearChat(); handleClose(); }}>
                         <ListItemIcon>
                             <DeleteOutline fontSize="small" />
                         </ListItemIcon>
-                        <ListItemText>Clear Chat</ListItemText>
+                        <ListItemText primaryTypographyProps={{ fontSize: '13.5px', fontWeight: 500 }}>
+                            Clear Chat
+                        </ListItemText>
                     </MenuOption>
-                    
-                    <Divider style={{ margin: '8px 0', backgroundColor: '#e0e0e0' }} />
-                    
+
+                    <Divider sx={{ my: 0.5, mx: 1, borderColor: tokens.colors.borderSubtle }} />
+
                     <DangerMenuOption onClick={() => { toast.info('Chat reported'); handleClose(); }}>
                         <ListItemIcon>
                             <Flag fontSize="small" />
                         </ListItemIcon>
-                        <ListItemText>Report Chat</ListItemText>
+                        <ListItemText primaryTypographyProps={{ fontSize: '13.5px', fontWeight: 500 }}>
+                            Report Chat
+                        </ListItemText>
                     </DangerMenuOption>
                 </StyledMenu>
             </RightContainer>
+
             <ProfileModal open={isModalOpen} handleClose={handleCloseModal} person={person} />
             <ToastContainer position="top-center" autoClose={3000} />
             <ClearChatConfirmationModal
@@ -307,7 +405,7 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
                 handleClearChat={handleClearChat}
             />
         </Header>
-    )
-}
+    );
+};
 
 export default ChatHeader;

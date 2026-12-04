@@ -10,112 +10,95 @@ import {
     DialogContentText
 } from '@mui/material';
 import { LogoutOutlined } from '@mui/icons-material';
+import { tokens } from '../../theme/theme';
 
-const StyledDialog = styled(Dialog)(({ theme }) => ({
+const StyledDialog = styled(Dialog)(() => ({
     '& .MuiDialog-paper': {
-        borderRadius: '12px',
-        boxShadow: '0 8px 32px rgba(0, 0, 0, 0.12)',
+        borderRadius: tokens.radii.lg,
+        border: `1px solid ${tokens.colors.border}`,
+        boxShadow: tokens.shadows.shell,
     }
 }));
 
-const DialogTitleBox = styled(Box)`
+const DialogHeader = styled(Box)`
     display: flex;
     align-items: center;
     gap: 12px;
-    background: linear-gradient(135deg, #fff3e0 0%, #ffe8d1 100%);
-    padding: 24px;
-    border-bottom: 1px solid #ffe0b2;
+    padding: 20px 24px 12px;
 `;
 
 const IconBox = styled(Box)`
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 44px;
-    height: 44px;
-    background-color: #ff9800;
+    width: 40px;
+    height: 40px;
+    background-color: ${tokens.colors.warningSoft};
+    border: 1px solid ${tokens.colors.warningBorder};
     border-radius: 50%;
-    color: white;
-    font-size: 24px;
+    color: ${tokens.colors.warning};
+    flex-shrink: 0;
 `;
 
 const TitleText = styled(Typography)`
-    font-size: 18px !important;
-    font-weight: 600 !important;
-    color: #1a1a1a !important;
+    font-size: 17px;
+    font-weight: 700;
+    color: ${tokens.colors.textPrimary};
 `;
 
 const ContentBox = styled(DialogContent)`
-    padding: 24px;
-    
+    padding: 4px 24px 20px;
+
     & .MuiDialogContentText-root {
         font-size: 14px;
-        color: rgba(0, 0, 0, 0.6);
+        color: ${tokens.colors.textSecondary};
         line-height: 1.6;
     }
 `;
 
 const ActionButtonBox = styled(DialogActions)`
-    padding: 16px 24px;
-    gap: 12px;
-    border-top: 1px solid #f0f0f0;
-`;
-
-const CancelBtn = styled(Button)`
-    border-radius: 6px;
-    text-transform: none;
-    font-weight: 500;
-    padding: 8px 24px;
-    border: 1.5px solid #e0e0e0;
-    color: #555;
-    transition: all 0.3s ease;
-    
-    &:hover {
-        background-color: #f5f5f5;
-        border-color: #d0d0d0;
-    }
-`;
-
-const LogoutBtn = styled(Button)`
-    border-radius: 6px;
-    text-transform: none;
-    font-weight: 500;
-    padding: 8px 24px;
-    background-color: #ff9800 !important;
-    color: white !important;
-    transition: all 0.3s ease;
-    
-    &:hover {
-        background-color: #e68900 !important;
-        box-shadow: 0 4px 12px rgba(255, 152, 0, 0.3);
-    }
-    
-    &:active {
-        transform: scale(0.98);
-    }
+    padding: 14px 24px;
+    gap: 10px;
+    background-color: ${tokens.colors.surfaceSubtle};
+    border-top: 1px solid ${tokens.colors.borderSubtle};
 `;
 
 const LogoutConfirmationModal = ({ open, handleClose, handleLogout }) => {
     return (
-        <StyledDialog open={open} onClose={handleClose} fullWidth maxWidth="sm">
-            <DialogTitleBox>
+        <StyledDialog open={open} onClose={handleClose} fullWidth maxWidth="xs">
+            <DialogHeader>
                 <IconBox>
-                    <LogoutOutlined />
+                    <LogoutOutlined fontSize="small" />
                 </IconBox>
-                <TitleText>Logout?</TitleText>
-            </DialogTitleBox>
+                <TitleText>Log out?</TitleText>
+            </DialogHeader>
             <ContentBox>
                 <DialogContentText>
-                    You will be logged out from your account. You can log back in anytime with your credentials. Make sure all your important messages are saved.
+                    You will be signed out of your account on this browser. You can sign back in anytime with Google.
                 </DialogContentText>
             </ContentBox>
             <ActionButtonBox>
-                <CancelBtn onClick={handleClose}>
+                <Button
+                    variant="outlined"
+                    onClick={handleClose}
+                    sx={{
+                        borderColor: tokens.colors.border,
+                        color: tokens.colors.textPrimary,
+                        '&:hover': { backgroundColor: tokens.colors.surfaceMuted, borderColor: tokens.colors.textSubtle },
+                    }}
+                >
                     Stay Logged In
-                </CancelBtn>
-                <LogoutBtn onClick={handleLogout}>
+                </Button>
+                <Button
+                    variant="contained"
+                    onClick={handleLogout}
+                    sx={{
+                        backgroundColor: tokens.colors.danger,
+                        '&:hover': { backgroundColor: '#B91C1C' },
+                    }}
+                >
                     Logout
-                </LogoutBtn>
+                </Button>
             </ActionButtonBox>
         </StyledDialog>
     );

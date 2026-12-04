@@ -1,80 +1,111 @@
-import { Box, styled, Typography, Divider } from '@mui/material';
-
-import { emptyChatImage } from '../../../constants/data';
-import Loader from '../../Loader/Loader';
-import { useState } from 'react';
+import { Box, Chip, Divider, styled, Typography } from '@mui/material';
+import { ForumOutlined, LockOutlined, AttachFile, Bolt } from '@mui/icons-material';
+import { tokens } from '../../../theme/theme';
 
 const Component = styled(Box)`
-    background: #f8f9fa;
-    padding: 30px 0;
-    text-align: center;
-    height: 100vh;
+    flex: 1;
+    height: 100%;
+    min-height: 0;
+    background-color: ${tokens.colors.surfaceSubtle};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
 `;
 
 const Container = styled(Box)`
-    padding: 0 200px;
+    max-width: 440px;
+    width: 100%;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
 `;
 
-const Image = styled('img')({
-    marginTop: 100,
-    width: 400
-})
+const Emblem = styled(Box)`
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+    background-color: ${tokens.colors.primarySoft};
+    border: 1px solid ${tokens.colors.primaryBorder};
+    color: ${tokens.colors.primary};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+`;
 
 const Title = styled(Typography)`
-    font-size: 32px;
-    font-family: inherit;
-    font-weight: 300;
-    color: #41525d;
-    margin-top: 25px 0 10px 0;
+    font-size: 26px;
+    font-weight: 600;
+    color: ${tokens.colors.textPrimary};
+    margin-bottom: 10px;
+    letter-spacing: -0.02em;
 `;
-
-const LoaderWrapper = styled(Box)`
-  min-height: 260px;
-  display: ${(props) => (props.isLoading ? 'flex' : 'none')};
-  align-items: center;
-  justify-content: center;
-`;
-
 
 const SubTitle = styled(Typography)`
     font-size: 14px;
-    color: #667781;
-    font-weight: 400;
-    font-family: inherit;
+    color: ${tokens.colors.textSecondary};
+    line-height: 1.6;
+`;
+
+const FeatureRow = styled(Box)`
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    margin-top: 22px;
 `;
 
 const StyledDivider = styled(Divider)`
-    margin: 100px 0;
-    opacity: 0.4;
+    width: 100%;
+    margin: 26px 0 16px;
+    border-color: ${tokens.colors.border};
 `;
 
 const EmptyChat = () => {
-
-    const [isLoading, setIsLoading] = useState(true);
-
-    const handleImageLoad = () => {
-        setIsLoading(false);
-    };
-
     return (
         <Component>
             <Container>
-                <LoaderWrapper isLoading={isLoading}>
-                    <Loader compact message="Loading welcome screen..." />
-                </LoaderWrapper>
-                <Image
-                    src={emptyChatImage}
-                    alt="empty"
-                    onLoad={handleImageLoad}
-                    style={{ display: isLoading ? 'none' : 'inline-block' }}
-                />
+                <Emblem>
+                    <ForumOutlined sx={{ fontSize: 36 }} />
+                </Emblem>
                 <Title>WhatsApp Clone</Title>
-                <SubTitle>Real time messaging in a secure way</SubTitle>
-                <SubTitle>Simplifying communication</SubTitle>
+                <SubTitle>
+                    Select a conversation from the sidebar or start a new chat to exchange real-time messages and media.
+                </SubTitle>
+
+                <FeatureRow>
+                    <Chip
+                        size="small"
+                        icon={<Bolt sx={{ fontSize: '15px !important' }} />}
+                        label="Real-time messaging"
+                        variant="outlined"
+                        sx={{ borderColor: tokens.colors.border, color: tokens.colors.textSecondary, bgcolor: tokens.colors.surface }}
+                    />
+                    <Chip
+                        size="small"
+                        icon={<AttachFile sx={{ fontSize: '15px !important' }} />}
+                        label="Media sharing"
+                        variant="outlined"
+                        sx={{ borderColor: tokens.colors.border, color: tokens.colors.textSecondary, bgcolor: tokens.colors.surface }}
+                    />
+                    <Chip
+                        size="small"
+                        icon={<LockOutlined sx={{ fontSize: '15px !important' }} />}
+                        label="Incognito chats"
+                        variant="outlined"
+                        sx={{ borderColor: tokens.colors.border, color: tokens.colors.textSecondary, bgcolor: tokens.colors.surface }}
+                    />
+                </FeatureRow>
+
                 <StyledDivider />
+                <Typography sx={{ fontSize: '12px', color: tokens.colors.textMuted }}>
+                    Tip: Toggle the eye icon in any chat header to switch Incognito Mode on or off.
+                </Typography>
             </Container>
         </Component>
-    )
-}
+    );
+};
 
 export default EmptyChat;

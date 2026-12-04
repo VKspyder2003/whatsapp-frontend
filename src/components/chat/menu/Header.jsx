@@ -1,77 +1,109 @@
-import { useContext, useState } from 'react'
-import { AccountContext } from '../../../context/AccountProvider'
+import { useContext, useState } from 'react';
+import { Box, Typography, styled } from '@mui/material';
 
-import { Box, IconButton, styled } from '@mui/material'
-import { Group } from '@mui/icons-material'
+import { AccountContext } from '../../../context/AccountProvider';
+import { emptyProfilePicture } from '../../../constants/data';
+import { getProfilePictureUrl, setFallbackImage } from '../../../utils/common-utils';
+import { tokens } from '../../../theme/theme';
 
-import HeaderMenu from './HeaderMenu'
-import InfoDrawer from '../../drawer/InfoDrawer'
-import { emptyProfilePicture } from '../../../constants/data'
-import { getProfilePictureUrl, setFallbackImage } from '../../../utils/common-utils'
+import HeaderMenu from './HeaderMenu';
+import InfoDrawer from '../../drawer/InfoDrawer';
 
 const Component = styled(Box)`
-  height: 60px;
-  background: #ededed;
-  display: flex;
-  padding: 0 16px 0 20px;
-  align-items: center;
-  box-sizing: border-box;
-`
+    height: ${tokens.layout.headerHeight};
+    min-height: ${tokens.layout.headerHeight};
+    background-color: ${tokens.colors.surface};
+    border-bottom: 1px solid ${tokens.colors.border};
+    display: flex;
+    padding: 0 12px 0 16px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+`;
 
-const Wrapper = styled(Box)`
-  margin-left: auto;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-`
+const ProfileTrigger = styled(Box)`
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    cursor: pointer;
+    padding: 4px 8px 4px 4px;
+    border-radius: ${tokens.radii.md};
+    transition: ${tokens.transitions.fast};
 
-const ActionButton = styled(IconButton)`
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  color: #111b21;
-`
+    &:hover {
+        background-color: ${tokens.colors.surfaceMuted};
+    }
+`;
 
 const Image = styled('img')({
     height: 40,
     width: 40,
     borderRadius: '50%',
-    cursor: 'pointer',
     objectFit: 'cover',
-    flexShrink: 0
-  })
+    flexShrink: 0,
+    border: `1px solid ${tokens.colors.border}`,
+});
+
+const UserMeta = styled(Box)`
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+`;
+
+const UserName = styled(Typography)`
+    font-size: 14.5px;
+    font-weight: 600;
+    color: ${tokens.colors.textPrimary};
+    line-height: 1.25;
+`;
+
+const UserSub = styled(Typography)`
+    font-size: 12px;
+    color: ${tokens.colors.textMuted};
+    line-height: 1.25;
+`;
 
 const Header = () => {
-    const [openDrawer, setOpenDrawer] = useState(false)
-    const { account } = useContext(AccountContext)
-    const picture = getProfilePictureUrl(account, emptyProfilePicture)
+    const [openDrawer, setOpenDrawer] = useState(false);
+    const { account } = useContext(AccountContext);
+    const picture = getProfilePictureUrl(account, emptyProfilePicture);
 
-    const toggleDrawer = () => {
-        setOpenDrawer(true)
-    }
+    const openProfile = () => {
+        setOpenDrawer(true);
+    };
 
     return (
-        <>
-            <Component>
+        <Component>
+            <ProfileTrigger
+                onClick={openProfile}
+                role="button"
+                tabIndex={0}
+                title="View Profile"
+                aria-label="Open your profile"
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openProfile();
+                    }
+                }}
+            >
                 <Image
-                    title='View Profile'
                     src={picture}
-                    alt='DP'
-                    onClick={()=>toggleDrawer()}
+                    alt={account?.name || 'Profile'}
                     onError={(event) => setFallbackImage(event, emptyProfilePicture)}
                     referrerPolicy="no-referrer"
                 />
-                <Wrapper>
-                    <ActionButton title='Display Friends' aria-label='Display Friends'>
-                        <Group fontSize='small' />
-                    </ActionButton>
-                    <HeaderMenu setOpenDrawer={setOpenDrawer}/>
-                </Wrapper>
-                <InfoDrawer open={openDrawer} setOpen={setOpenDrawer} />
-            </Component>
-        </>
-    )
-}
+                <UserMeta>
+                    <UserName noWrap>{account?.name || 'Account'}</UserName>
+                    <UserSub noWrap>{account?.about || 'Available'}</UserSub>
+                </UserMeta>
+            </ProfileTrigger>
 
-export default Header
+            <HeaderMenu setOpenDrawer={setOpenDrawer} />
+            <InfoDrawer open={openDrawer} setOpen={setOpenDrawer} />
+        </Component>
+    );
+};
+
+export default Header;

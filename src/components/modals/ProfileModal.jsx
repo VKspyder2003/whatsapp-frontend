@@ -1,113 +1,81 @@
 import { useContext } from 'react';
-import { Dialog, Box, Button, Typography, Avatar, Divider, Chip, styled } from '@mui/material';
-import { Close, Schedule, PersonAddAlt } from '@mui/icons-material';
+import { Dialog, Box, Button, IconButton, Typography, Avatar, Divider, Chip, styled } from '@mui/material';
+import { Close, Schedule, PersonAddAlt, MailOutline, ChatBubbleOutline } from '@mui/icons-material';
 import { AccountContext } from '../../context/AccountProvider';
 import { defaultProfilePicture } from '../../constants/data';
 import { getProfilePictureUrl } from '../../utils/common-utils';
-
-const ProfileCard = styled(Box)`
-    background: linear-gradient(135deg, #f5f5f5 0%, #ffffff 100%);
-    border-radius: 20px;
-    overflow: hidden;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-`;
+import { tokens } from '../../theme/theme';
 
 const HeaderSection = styled(Box)`
-    background: linear-gradient(135deg, #1b8e5c 0%, #15704c 100%);
-    padding: 32px 24px 40px;
-    color: white;
+    background-color: ${tokens.colors.surfaceSubtle};
+    border-bottom: 1px solid ${tokens.colors.border};
+    padding: 28px 24px 22px;
     text-align: center;
     position: relative;
 `;
 
 const ProfileImage = styled(Avatar)`
-    width: 120px !important;
-    height: 120px !important;
-    border: 5px solid white;
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
-    margin: 0 auto 16px;
-    font-size: 48px !important;
+    width: 88px !important;
+    height: 88px !important;
+    border: 3px solid ${tokens.colors.surface};
+    box-shadow: ${tokens.shadows.sm};
+    margin: 0 auto 12px;
+    font-size: 32px !important;
 `;
 
 const ContentSection = styled(Box)`
-    padding: 32px 24px;
+    padding: 22px 24px 24px;
+    background-color: ${tokens.colors.surface};
 `;
 
 const InfoItem = styled(Box)`
     display: flex;
     align-items: flex-start;
-    gap: 16px;
-    margin-bottom: 20px;
-    
-    &:last-child {
-        margin-bottom: 0;
-    }
+    gap: 14px;
 `;
 
 const InfoIcon = styled(Box)`
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 40px;
-    height: 40px;
-    background-color: rgba(27, 142, 92, 0.1);
+    width: 36px;
+    height: 36px;
+    background-color: ${tokens.colors.primarySoft};
     border-radius: 50%;
-    color: #1b8e5c;
+    color: ${tokens.colors.primary};
     flex-shrink: 0;
-    
+
     & svg {
-        font-size: 20px;
+        font-size: 18px;
     }
 `;
 
 const InfoContent = styled(Box)`
     flex: 1;
+    min-width: 0;
 `;
 
 const InfoLabel = styled(Typography)`
-    font-size: 12px;
-    color: #999;
-    font-weight: 600;
+    font-size: 11px;
+    color: ${tokens.colors.textMuted};
+    font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 4px;
+    letter-spacing: 0.06em;
+    margin-bottom: 2px;
 `;
 
 const InfoValue = styled(Typography)`
-    font-size: 15px;
-    color: #2c2c2c;
-    font-weight: 500;
-`;
-
-const StatusChip = styled(Chip)`
-    margin-top: 12px;
-`;
-
-const CloseButton = styled(Button)`
-    width: 100%;
-    margin-top: 20px;
-    padding: 12px;
-    border-radius: 12px;
-    background: linear-gradient(135deg, #1b8e5c 0%, #15704c 100%);
-    color: white;
-    text-transform: none;
-    font-weight: 600;
     font-size: 14px;
-    transition: all 0.3s ease;
-    
-    &:hover {
-        background: linear-gradient(135deg, #15704c 0%, #0f5838 100%);
-        transform: translateY(-2px);
-        box-shadow: 0 4px 12px rgba(27, 142, 92, 0.3);
-    }
+    color: ${tokens.colors.textPrimary};
+    font-weight: 500;
+    word-break: break-word;
 `;
 
 const ProfileModal = ({ open, handleClose, person }) => {
     const { activeUsers } = useContext(AccountContext);
     const url = getProfilePictureUrl(person, defaultProfilePicture);
-    const isOnline = activeUsers?.some(user => user.sub === person.sub);
-    
-    // Format date joined
+    const isOnline = Boolean(activeUsers?.some((user) => user.sub === person.sub));
+
     const formatDateJoined = (date) => {
         if (!date) return 'N/A';
         const d = new Date(date);
@@ -118,152 +86,141 @@ const ProfileModal = ({ open, handleClose, person }) => {
         });
     };
 
-    // Get initials from name
     const getInitials = (name) => {
         if (!name) return '?';
-        return name.split(' ').map(n => n[0]).join('').toUpperCase();
+        return name.split(' ').map((n) => n[0]).join('').toUpperCase();
     };
 
     return (
-        <Dialog 
-            open={open} 
-            onClose={handleClose} 
-            maxWidth="sm" 
+        <Dialog
+            open={open}
+            onClose={handleClose}
+            maxWidth="xs"
             fullWidth
             PaperProps={{
                 sx: {
-                    borderRadius: '20px',
-                    boxShadow: '0 12px 48px rgba(0, 0, 0, 0.15)'
+                    borderRadius: tokens.radii.lg,
+                    border: `1px solid ${tokens.colors.border}`,
+                    boxShadow: tokens.shadows.shell,
+                    overflow: 'hidden',
                 }
             }}
         >
-            <ProfileCard>
-                <HeaderSection>
-                    <Box sx={{ position: 'absolute', top: 12, right: 12 }}>
-                        <Button 
-                            onClick={handleClose}
-                            sx={{
-                                minWidth: 'auto',
-                                padding: '8px',
-                                color: 'white',
-                                '&:hover': {
-                                    backgroundColor: 'rgba(255, 255, 255, 0.2)'
-                                }
-                            }}
-                        >
-                            <Close />
-                        </Button>
-                    </Box>
-                    
-                    <ProfileImage
-                        src={url}
-                        alt={person.name}
-                        imgProps={{ referrerPolicy: 'no-referrer' }}
-                    >
-                        {url === defaultProfilePicture && getInitials(person.name)}
-                    </ProfileImage>
-                    
-                    <Typography 
-                        variant="h5" 
-                        sx={{ 
-                            fontWeight: 700, 
-                            marginBottom: '8px',
-                            fontSize: '20px'
-                        }}
-                    >
-                        {person.name}
-                    </Typography>
-                    
-                    <StatusChip
-                        label={isOnline ? 'Online' : 'Offline'}
-                        color={isOnline ? 'success' : 'default'}
-                        size="small"
-                        sx={{
-                            backgroundColor: isOnline ? '#4caf50' : '#bdbdbd',
-                            color: 'white',
-                            fontWeight: 600,
-                            fontSize: '12px'
-                        }}
-                    />
-                </HeaderSection>
+            <HeaderSection>
+                <IconButton
+                    size="small"
+                    aria-label="Close profile"
+                    onClick={handleClose}
+                    sx={{
+                        position: 'absolute',
+                        top: 10,
+                        right: 10,
+                        color: tokens.colors.textSecondary,
+                        '&:hover': { backgroundColor: tokens.colors.surfaceMuted },
+                    }}
+                >
+                    <Close fontSize="small" />
+                </IconButton>
 
-                <ContentSection>
-                    <InfoItem>
-                        <InfoIcon>
-                            <PersonAddAlt />
-                        </InfoIcon>
-                        <InfoContent>
-                            <InfoLabel>Member Since</InfoLabel>
-                            <InfoValue>
-                                {formatDateJoined(person.joinedAt || person.createdAt)}
-                            </InfoValue>
-                        </InfoContent>
-                    </InfoItem>
+                <ProfileImage
+                    src={url}
+                    alt={person.name}
+                    imgProps={{ referrerPolicy: 'no-referrer' }}
+                >
+                    {url === defaultProfilePicture && getInitials(person.name)}
+                </ProfileImage>
 
-                    {person.email && (
-                        <>
-                            <Divider sx={{ my: 2, opacity: 0.3 }} />
-                            <InfoItem>
-                                <InfoIcon>
-                                    <Typography sx={{ fontSize: '18px' }}>✉️</Typography>
-                                </InfoIcon>
-                                <InfoContent>
-                                    <InfoLabel>Email</InfoLabel>
-                                    <InfoValue sx={{ wordBreak: 'break-all' }}>
-                                        {person.email}
-                                    </InfoValue>
-                                </InfoContent>
-                            </InfoItem>
-                        </>
-                    )}
+                <Typography variant="h6" sx={{ fontWeight: 700, fontSize: '18px', color: tokens.colors.textPrimary, mb: 1 }}>
+                    {person.name}
+                </Typography>
 
-                    {person.about && (
-                        <>
-                            <Divider sx={{ my: 2, opacity: 0.3 }} />
-                            <InfoItem>
-                                <InfoIcon>
-                                    <Typography sx={{ fontSize: '18px' }}>💬</Typography>
-                                </InfoIcon>
-                                <InfoContent>
-                                    <InfoLabel>About</InfoLabel>
-                                    <InfoValue sx={{ fontStyle: 'italic' }}>
-                                        {person.about}
-                                    </InfoValue>
-                                </InfoContent>
-                            </InfoItem>
-                        </>
-                    )}
+                <Chip
+                    label={isOnline ? 'Online' : 'Offline'}
+                    size="small"
+                    sx={{
+                        height: '24px',
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        backgroundColor: isOnline ? '#ECFDF5' : tokens.colors.surfaceMuted,
+                        color: isOnline ? '#047857' : tokens.colors.textSecondary,
+                        border: `1px solid ${isOnline ? '#A7F3D0' : tokens.colors.border}`,
+                    }}
+                />
+            </HeaderSection>
 
-                    <Divider sx={{ my: 2, opacity: 0.3 }} />
-                    
-                    <InfoItem>
-                        <InfoIcon>
-                            <Schedule />
-                        </InfoIcon>
-                        <InfoContent>
-                            <InfoLabel>Status</InfoLabel>
-                            <InfoValue>
-                                {isOnline ? (
-                                    <Typography sx={{ color: '#4caf50', fontWeight: 600 }}>
-                                        Active now
-                                    </Typography>
-                                ) : (
-                                    <Typography sx={{ color: '#bdbdbd' }}>
-                                        Offline
-                                    </Typography>
-                                )}
-                            </InfoValue>
-                        </InfoContent>
-                    </InfoItem>
+            <ContentSection>
+                <InfoItem>
+                    <InfoIcon>
+                        <PersonAddAlt />
+                    </InfoIcon>
+                    <InfoContent>
+                        <InfoLabel>Member Since</InfoLabel>
+                        <InfoValue>{formatDateJoined(person.joinedAt || person.createdAt)}</InfoValue>
+                    </InfoContent>
+                </InfoItem>
 
-                    <CloseButton 
-                        startIcon={<Close />}
-                        onClick={handleClose}
-                    >
-                        Close Profile
-                    </CloseButton>
-                </ContentSection>
-            </ProfileCard>
+                {person.email && (
+                    <>
+                        <Divider sx={{ my: 1.75, borderColor: tokens.colors.borderSubtle }} />
+                        <InfoItem>
+                            <InfoIcon>
+                                <MailOutline />
+                            </InfoIcon>
+                            <InfoContent>
+                                <InfoLabel>Email</InfoLabel>
+                                <InfoValue>{person.email}</InfoValue>
+                            </InfoContent>
+                        </InfoItem>
+                    </>
+                )}
+
+                {person.about && (
+                    <>
+                        <Divider sx={{ my: 1.75, borderColor: tokens.colors.borderSubtle }} />
+                        <InfoItem>
+                            <InfoIcon>
+                                <ChatBubbleOutline />
+                            </InfoIcon>
+                            <InfoContent>
+                                <InfoLabel>About</InfoLabel>
+                                <InfoValue sx={{ color: tokens.colors.textSecondary }}>{person.about}</InfoValue>
+                            </InfoContent>
+                        </InfoItem>
+                    </>
+                )}
+
+                <Divider sx={{ my: 1.75, borderColor: tokens.colors.borderSubtle }} />
+
+                <InfoItem>
+                    <InfoIcon>
+                        <Schedule />
+                    </InfoIcon>
+                    <InfoContent>
+                        <InfoLabel>Status</InfoLabel>
+                        <InfoValue sx={{ color: isOnline ? '#047857' : tokens.colors.textMuted }}>
+                            {isOnline ? 'Active now' : 'Offline'}
+                        </InfoValue>
+                    </InfoContent>
+                </InfoItem>
+
+                <Button
+                    fullWidth
+                    variant="outlined"
+                    onClick={handleClose}
+                    sx={{
+                        mt: 2.5,
+                        py: 1,
+                        borderColor: tokens.colors.border,
+                        color: tokens.colors.textPrimary,
+                        '&:hover': {
+                            borderColor: tokens.colors.textSubtle,
+                            backgroundColor: tokens.colors.surfaceSubtle,
+                        },
+                    }}
+                >
+                    Close
+                </Button>
+            </ContentSection>
         </Dialog>
     );
 };

@@ -1,42 +1,58 @@
-import React from "react";
-import { useCallback, useContext, useEffect, useState } from "react";
-
-import { Box, styled, Divider } from '@mui/material'
+import React, { useCallback, useContext, useEffect, useState } from "react";
+import { Box, Typography, styled } from '@mui/material';
+import { SearchOff } from '@mui/icons-material';
 
 import { getUserConversations, getUsers } from "../../../service/api";
-import { AccountContext } from '../../../context/AccountProvider'
+import { AccountContext } from '../../../context/AccountProvider';
+import { tokens } from '../../../theme/theme';
 
 import Conversation from "./Conversation";
 import Loader from "../../Loader/Loader";
 import ErrorState from "../../common/ErrorState";
 
 const Component = styled(Box)`
-    overflow: overlay;
-    height: 81vh;
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 6px 0 12px;
+    background-color: ${tokens.colors.surface};
 `;
 
-const SectionTitle = styled(Box)`
-    padding: 14px 20px 6px;
-    color: #008069;
-    font-size: 12px;
+const SectionHeader = styled(Box)`
+    padding: 14px 18px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+`;
+
+const SectionTitle = styled(Typography)`
+    color: ${tokens.colors.primary};
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: .4px;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
 `;
 
-const StyledDivider = styled(Divider)`
-    margin: 0 0 0 70px;
-    background-color: #e9edef;
-    opacity: .6;
+const SectionCount = styled(Typography)`
+    color: ${tokens.colors.textMuted};
+    font-size: 11px;
+    font-weight: 600;
 `;
 
 const NoResultsMessage = styled(Box)`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     text-align: center;
+    padding: 48px 24px;
+    color: ${tokens.colors.textMuted};
+    gap: 8px;
 `;
 
 const LoadingState = styled(Box)`
-    height: 100%;
-    min-height: 320px;
+    flex: 1;
+    min-height: 280px;
     display: flex;
 `;
 
@@ -147,12 +163,23 @@ const Conversations = ({ text }) => {
                 />
             ) : (
                 !hasResults ? (
-                    <NoResultsMessage>No results found</NoResultsMessage>
+                    <NoResultsMessage>
+                        <SearchOff sx={{ fontSize: 32, color: tokens.colors.textSubtle }} />
+                        <Typography sx={{ fontSize: '14px', fontWeight: 600, color: tokens.colors.textSecondary }}>
+                            No results found
+                        </Typography>
+                        <Typography sx={{ fontSize: '12.5px', color: tokens.colors.textMuted }}>
+                            Try searching for a different contact name.
+                        </Typography>
+                    </NoResultsMessage>
                 ) : (
                     <>
                         {chatSummaries.length > 0 && (
                             <>
-                                <SectionTitle>Your chats</SectionTitle>
+                                <SectionHeader>
+                                    <SectionTitle>Your chats</SectionTitle>
+                                    <SectionCount>{chatSummaries.length}</SectionCount>
+                                </SectionHeader>
                                 {chatSummaries.map((summary) => (
                                     <React.Fragment key={summary.conversation?._id || summary.user.sub}>
                                         <Conversation
@@ -162,7 +189,6 @@ const Conversations = ({ text }) => {
                                             conversationUpdatedAt={summary.updatedAt}
                                             conversationId={summary.conversation?._id}
                                         />
-                                        <StyledDivider />
                                     </React.Fragment>
                                 ))}
                             </>
@@ -170,11 +196,13 @@ const Conversations = ({ text }) => {
 
                         {startChatUsers.length > 0 && (
                             <>
-                                <SectionTitle>Start new chat</SectionTitle>
+                                <SectionHeader>
+                                    <SectionTitle>Start new chat</SectionTitle>
+                                    <SectionCount>{startChatUsers.length}</SectionCount>
+                                </SectionHeader>
                                 {startChatUsers.map((user) => (
                                     <React.Fragment key={user.sub}>
                                         <Conversation user={user} />
-                                        <StyledDivider />
                                     </React.Fragment>
                                 ))}
                             </>

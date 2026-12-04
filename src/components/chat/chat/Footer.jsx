@@ -1,69 +1,71 @@
 import { useEffect, useState } from "react";
-
-import { Box, InputBase, styled, Typography, CircularProgress, Tooltip, IconButton } from "@mui/material"
-
+import { Box, InputBase, styled, Typography, CircularProgress, Tooltip, IconButton } from "@mui/material";
 import { EmojiEmotionsOutlined, AttachFile, Send, Close, InsertDriveFile, ErrorOutline } from "@mui/icons-material";
 
 import { uploadFile } from "../../../service/api";
+import { tokens } from "../../../theme/theme";
 
 import EmojiPicker from "./EmojiPicker";
 
-const Container = styled(Box)`
-    min-height: 72px;
-    background: linear-gradient(135deg, #f5f5f5 0%, #ffffff 100%);
-    width: 100%;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 14px 16px;
-    gap: 12px;
-    position: relative;
-    border-top: 1px solid #e0e0e0;
-    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.04);
-`;
+const Container = styled(Box)(({ theme }) => ({
+    minHeight: '68px',
+    backgroundColor: tokens.colors.surface,
+    width: '100%',
+    boxSizing: 'border-box',
+    display: 'flex',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    padding: '12px 18px',
+    gap: '10px',
+    borderTop: `1px solid ${tokens.colors.border}`,
+    [theme.breakpoints.down('sm')]: {
+        padding: '10px 10px',
+        gap: '6px',
+    },
+}));
 
 const InputContainer = styled(Box)`
     display: flex;
-    align-items: center;
-    gap: 12px;
+    align-items: flex-end;
+    gap: 8px;
     flex: 1;
     min-width: 0;
 `;
 
 const Search = styled(Box)`
-    border-radius: 24px;
-    background-color: #ffffff;
+    border-radius: ${tokens.radii.lg};
+    background-color: ${tokens.colors.surfaceMuted};
     flex: 1;
     min-width: 0;
     position: relative;
     display: flex;
     flex-direction: column;
-    border: 1.5px solid #e0e0e0;
-    transition: all 0.2s ease;
-    
+    border: 1.5px solid transparent;
+    transition: ${tokens.transitions.fast};
+
     &:hover {
-        border-color: #d0d0d0;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+        background-color: #EBEEF3;
     }
-    
+
     &:focus-within {
-        border-color: #1b8e5c;
-        box-shadow: 0 0 0 3px rgba(27, 142, 92, 0.1);
+        background-color: ${tokens.colors.surface};
+        border-color: ${tokens.colors.primary};
+        box-shadow: 0 0 0 3px rgba(13, 122, 111, 0.10);
     }
 `;
 
 const InputField = styled(InputBase)`
     width: 100%;
-    padding: 12px 20px;
+    padding: 8px 16px;
     font-size: 14px;
-    color: #2b2b2b;
-    
+    color: ${tokens.colors.textPrimary};
+
     & .MuiInputBase-input {
-        padding: 0;
-        
+        padding: 2px 0;
+        line-height: 1.45;
+
         &::placeholder {
-            color: #9e9e9e;
+            color: ${tokens.colors.textMuted};
             opacity: 1;
         }
     }
@@ -71,8 +73,8 @@ const InputField = styled(InputBase)`
 
 const HelperText = styled(Typography)`
     font-size: 12px;
-    color: #d32f2f;
-    margin: 0 18px 8px;
+    color: ${tokens.colors.danger};
+    margin: 0 14px 8px;
     display: flex;
     align-items: center;
     gap: 6px;
@@ -82,48 +84,43 @@ const FileInfo = styled(Box)`
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 10px 16px;
-    background-color: #f9f9f9;
-    border-top: 1px solid #e0e0e0;
-    border-radius: 0 0 24px 24px;
+    padding: 8px 12px;
+    margin: 0 6px 6px;
+    background-color: ${tokens.colors.surface};
+    border: 1px solid ${tokens.colors.border};
+    border-radius: ${tokens.radii.md};
     gap: 8px;
 `;
 
 const ActionButton = styled(IconButton)`
-    transition: all 0.2s ease;
-    color: #1b8e5c;
-    padding: 8px;
-    
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    color: ${tokens.colors.textSecondary};
+    transition: ${tokens.transitions.fast};
+
     &:hover {
-        background-color: rgba(27, 142, 92, 0.08);
-        transform: scale(1.1);
-    }
-    
-    &:active {
-        transform: scale(0.95);
+        background-color: ${tokens.colors.surfaceMuted};
+        color: ${tokens.colors.primary};
     }
 `;
 
 const SendButton = styled(IconButton)`
-    transition: all 0.2s ease;
-    color: #1b8e5c;
-    width: 44px;
-    height: 44px;
-    padding: 0;
-    flex: 0 0 44px;
-    
+    width: 38px;
+    height: 38px;
+    flex-shrink: 0;
+    background-color: ${tokens.colors.primary};
+    color: #FFFFFF;
+    transition: ${tokens.transitions.fast};
+
     &:hover:not(:disabled) {
-        background-color: rgba(27, 142, 92, 0.08);
-        transform: scale(1.04);
+        background-color: ${tokens.colors.primaryDark};
     }
-    
+
     &:disabled {
-        color: #bdbdbd;
+        background-color: ${tokens.colors.surfaceMuted};
+        color: ${tokens.colors.textSubtle};
         cursor: not-allowed;
-    }
-    
-    &:active:not(:disabled) {
-        transform: scale(0.95);
     }
 `;
 
@@ -138,8 +135,7 @@ const Footer = ({
     sendError = '',
     onClearSendError
 }) => {
-
-    const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+    const [emojiAnchorEl, setEmojiAnchorEl] = useState(null);
     const [uploading, setUploading] = useState(false);
     const [fileError, setFileError] = useState('');
     const [fileName, setFileName] = useState('');
@@ -167,9 +163,9 @@ const Footer = ({
                     setUploading(false);
                 }
             }
-        }
+        };
         getImage();
-    }, [file])
+    }, [file]);
 
     const onFileChange = (e) => {
         const selectedFile = e.target.files[0];
@@ -189,7 +185,7 @@ const Footer = ({
         setValue(selectedFile.name);
         setFile(selectedFile);
         setFileName(selectedFile.name);
-    }
+    };
 
     const canSend = (value.trim() !== '' || fileName) && !uploading && !fileError && !isSending;
 
@@ -197,14 +193,14 @@ const Footer = ({
         if (canSend) {
             sendText('send');
         }
-    }
+    };
 
-    const handleEmojiClick = () => {
-        setEmojiPickerOpen(!emojiPickerOpen);
-    }
+    const handleEmojiClick = (event) => {
+        setEmojiAnchorEl((prev) => (prev ? null : event.currentTarget));
+    };
 
     const closeEmojiPicker = () => {
-        setEmojiPickerOpen(false);
+        setEmojiAnchorEl(null);
     };
 
     const handleRemoveFile = () => {
@@ -220,10 +216,11 @@ const Footer = ({
                 <Tooltip title="Add emoji" arrow>
                     <ActionButton
                         size="small"
+                        aria-label="Add emoji"
                         onClick={handleEmojiClick}
-                        className={emojiPickerOpen ? 'active' : ''}
+                        sx={emojiAnchorEl ? { color: tokens.colors.primary, backgroundColor: tokens.colors.primarySoft } : undefined}
                     >
-                        <EmojiEmotionsOutlined />
+                        <EmojiEmotionsOutlined fontSize="small" />
                     </ActionButton>
                 </Tooltip>
 
@@ -231,8 +228,9 @@ const Footer = ({
                     <ActionButton
                         size="small"
                         component="label"
+                        aria-label="Attach file"
                     >
-                        <AttachFile />
+                        <AttachFile fontSize="small" />
                         <input
                             type="file"
                             style={{ display: 'none' }}
@@ -244,7 +242,7 @@ const Footer = ({
                 <Search>
                     <InputField
                         placeholder="Type a message..."
-                        onChange={e => {
+                        onChange={(e) => {
                             setValue(e.target.value);
                             if (sendError && onClearSendError) {
                                 onClearSendError();
@@ -258,28 +256,25 @@ const Footer = ({
                         value={value}
                         inputProps={{ 'aria-label': 'type a message' }}
                     />
-                    {emojiPickerOpen && (
-                        <EmojiPicker
-                            onSelect={(emoji) => {
-                                setValue(value + emoji);
-                            }}
-                            onClose={closeEmojiPicker}
-                        />
-                    )}
+                    <EmojiPicker
+                        anchorEl={emojiAnchorEl}
+                        onSelect={(emoji) => {
+                            setValue(value + emoji);
+                        }}
+                        onClose={closeEmojiPicker}
+                    />
                     {fileName && (
                         <FileInfo>
-                            <Box style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: 1 }}>
-                                <Typography variant="caption" style={{ color: '#4a4a4a', fontSize: '13px', display: 'flex', alignItems: 'center', gap: 4 }}>
-                                    <InsertDriveFile fontSize="inherit" />
+                            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, minWidth: 0, flex: 1 }}>
+                                <InsertDriveFile sx={{ fontSize: 17, color: tokens.colors.primary, flexShrink: 0 }} />
+                                <Typography variant="caption" noWrap sx={{ color: tokens.colors.textPrimary, fontSize: '12.5px', fontWeight: 500 }}>
                                     {fileName}
                                 </Typography>
                                 {uploading && <CircularProgress size={14} />}
                             </Box>
-                            <Close
-                                fontSize="small"
-                                onClick={handleRemoveFile}
-                                style={{ cursor: 'pointer', color: '#999' }}
-                            />
+                            <IconButton size="small" aria-label="Remove attachment" onClick={handleRemoveFile} sx={{ p: 0.4, color: tokens.colors.textMuted }}>
+                                <Close sx={{ fontSize: 16 }} />
+                            </IconButton>
                         </FileInfo>
                     )}
                     {fileError && (
@@ -303,14 +298,14 @@ const Footer = ({
                         onClick={handleSend}
                         disabled={!canSend}
                         size="small"
+                        aria-label="Send message"
                     >
-                        <Send />
+                        <Send sx={{ fontSize: 18 }} />
                     </SendButton>
                 </span>
             </Tooltip>
         </Container>
-    )
-}
+    );
+};
 
-export default Footer
-
+export default Footer;

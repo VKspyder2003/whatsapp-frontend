@@ -1,5 +1,7 @@
 import React from "react";
 import { Box, Typography, styled } from "@mui/material";
+import { ChatBubbleOutline } from "@mui/icons-material";
+import { tokens } from "../../../theme/theme";
 
 const Wrapper = styled(Box)`
     flex: 1;
@@ -7,32 +9,49 @@ const Wrapper = styled(Box)`
     display: flex;
     align-items: center;
     justify-content: center;
-    flex-direction: column;
+    padding: 24px;
+`;
+
+const Card = styled(Box)`
+    background-color: rgba(255, 255, 255, 0.92);
+    border: 1px solid ${tokens.colors.border};
+    border-radius: ${tokens.radii.lg};
+    box-shadow: ${tokens.shadows.sm};
+    padding: 28px 24px;
+    max-width: 380px;
     text-align: center;
-    padding: 32px 24px;
-    color: #2b2b2b;
-`
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+`;
 
-const Header = styled(Typography)`
-    margin-bottom: 20px;
-    font-weight: 700;
-`
-
-const Helper = styled(Typography)`
-    margin-bottom: 32px;
-    max-width: 420px;
-    color: #5f6368;
-`
+const IconWrap = styled(Box)`
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background-color: ${tokens.colors.primarySoft};
+    color: ${tokens.colors.primary};
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+`;
 
 const NewChat = () => {
     return (
         <Wrapper>
-            <Header variant="h4">
-                Ready when you are
-            </Header>
-            <Helper variant="body1">
-                Select a conversation from the left or type a message below to start chatting. Attach images and files securely with the paperclip icon.
-            </Helper>
+            <Card>
+                <IconWrap>
+                    <ChatBubbleOutline fontSize="small" />
+                </IconWrap>
+                <Typography sx={{ fontSize: '18px', fontWeight: 600, color: tokens.colors.textPrimary }}>
+                    Ready when you are
+                </Typography>
+                <Typography sx={{ fontSize: '13.5px', color: tokens.colors.textSecondary, lineHeight: 1.55 }}>
+                    Type a message below to start chatting, or attach an image or document with the paperclip icon.
+                </Typography>
+            </Card>
         </Wrapper>
     );
 };

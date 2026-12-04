@@ -1,50 +1,53 @@
-import { Box, CircularProgress, Typography, styled } from "@mui/material"
+import { Box, CircularProgress, Typography, styled } from "@mui/material";
+import { tokens } from "../../theme/theme";
 
 const Wrapper = styled(Box, {
     shouldForwardProp: (prop) => !['fullPage', 'fill', 'compact'].includes(prop)
 })(({ fullPage, fill, compact }) => ({
     width: '100%',
-    minHeight: fullPage ? '100vh' : fill ? '100%' : compact ? '120px' : '220px',
+    minHeight: fullPage ? '100vh' : fill ? '100%' : compact ? '100px' : '220px',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    background: fullPage ? '#f0f2f5' : 'transparent',
-    padding: compact ? '16px' : '32px',
+    backgroundColor: fullPage ? tokens.colors.appBg : 'transparent',
+    padding: compact ? '12px' : '28px',
     boxSizing: 'border-box'
-}))
+}));
 
 const Content = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'compact'
 })(({ compact }) => ({
-    minWidth: compact ? 'auto' : '220px',
-    maxWidth: '320px',
+    minWidth: compact ? 'auto' : '210px',
+    maxWidth: '300px',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: compact ? '10px' : '14px',
-    padding: compact ? '0' : '24px 28px',
-    borderRadius: compact ? 0 : 8,
-    background: compact ? 'transparent' : 'rgba(255, 255, 255, 0.82)',
-    boxShadow: compact ? 'none' : '0 12px 32px rgba(17, 27, 33, 0.08)',
+    gap: compact ? '10px' : '12px',
+    padding: compact ? '0' : '22px 26px',
+    borderRadius: compact ? 0 : tokens.radii.md,
+    border: compact ? 'none' : `1px solid ${tokens.colors.border}`,
+    backgroundColor: compact ? 'transparent' : 'rgba(255, 255, 255, 0.94)',
+    boxShadow: compact ? 'none' : tokens.shadows.sm,
     textAlign: 'center'
-}))
+}));
 
-const Loader = ({ message = 'Loading...', fullPage = false, fill = false, compact = false, size = 38 }) => {
+const Loader = ({ message = 'Loading...', fullPage = false, fill = false, compact = false, size = 34 }) => {
     return (
         <Wrapper fullPage={fullPage} fill={fill} compact={compact}>
             <Content compact={compact}>
                 <CircularProgress
-                    size={compact ? Math.min(size, 28) : size}
+                    size={compact ? Math.min(size, 26) : size}
                     thickness={4}
-                    sx={{ color: '#00a884' }}
+                    sx={{ color: tokens.colors.primary }}
                 />
                 {message && (
                     <Typography
                         variant="body2"
                         sx={{
-                            color: '#54656f',
+                            color: tokens.colors.textSecondary,
                             fontWeight: 500,
+                            fontSize: '13.5px',
                             lineHeight: 1.45
                         }}
                     >
@@ -53,7 +56,7 @@ const Loader = ({ message = 'Loading...', fullPage = false, fill = false, compac
                 )}
             </Content>
         </Wrapper>
-    )
-}
+    );
+};
 
 export default Loader;

@@ -1,55 +1,71 @@
 import { useContext, useEffect, useState } from "react";
-import { Box, Button, TextField, styled, Typography } from "@mui/material"
+import { Box, Button, TextField, styled, Typography } from "@mui/material";
 
 import { AccountContext } from "../../context/AccountProvider";
 import { emptyProfilePicture } from "../../constants/data";
 import { getProfilePictureUrl, setFallbackImage } from "../../utils/common-utils";
 import { updateUserStatus } from "../../service/api";
+import { tokens } from "../../theme/theme";
+
+const Wrapper = styled(Box)`
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+`;
 
 const ImageContainer = styled(Box)`
     display: flex;
     justify-content: center;
+    padding: 8px 0 4px;
 `;
 
-const Image = styled('img') ({
-    width: 200,
-    height: 200,
+const Image = styled('img')({
+    width: 140,
+    height: 140,
     borderRadius: '50%',
-    padding: '25px 0'
+    objectFit: 'cover',
+    border: `3px solid ${tokens.colors.surface}`,
+    boxShadow: tokens.shadows.sm,
 });
 
-const BoxWrapper = styled(Box)`
-    background: #FFFFFF;
-    padding: 12px 30px 2px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-    & > p:first-of-type {
-        font-size: 13px;
-        color: #009688;
-        font-weight: 200;
-    };
-    & > p:last-of-type {
-        margin: 10px 0;
-        color: #4A4A4A;
-    }
-`;
-
-const StatusWrapper = styled(Box)`
-    background: #FFFFFF;
-    padding: 12px 30px 16px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+const InfoCard = styled(Box)`
+    background-color: ${tokens.colors.surface};
+    padding: 14px 18px;
+    border-radius: ${tokens.radii.md};
+    border: 1px solid ${tokens.colors.border};
+    box-shadow: ${tokens.shadows.xs};
 `;
 
 const Label = styled(Typography)`
-    font-size: 13px;
-    color: #009688;
-    font-weight: 200;
+    font-size: 12px;
+    color: ${tokens.colors.primary};
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    margin-bottom: 6px;
+`;
+
+const ValueText = styled(Typography)`
+    font-size: 14.5px;
+    color: ${tokens.colors.textPrimary};
+    font-weight: 500;
+    word-break: break-word;
+`;
+
+const HelperCaption = styled(Typography)`
+    color: ${tokens.colors.textMuted};
+    font-size: 12.5px;
+    line-height: 1.45;
+    margin-top: 6px;
 `;
 
 const StatusText = styled(Typography)`
-    margin: 10px 0 4px;
-    color: #4A4A4A;
-    min-height: 20px;
+    font-size: 14.5px;
+    color: ${tokens.colors.textPrimary};
+    line-height: 1.45;
+    min-height: 22px;
     word-break: break-word;
+    margin-bottom: 10px;
 `;
 
 const Actions = styled(Box)`
@@ -57,7 +73,7 @@ const Actions = styled(Box)`
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-top: 10px;
+    margin-top: 12px;
 `;
 
 const ButtonGroup = styled(Box)`
@@ -65,17 +81,8 @@ const ButtonGroup = styled(Box)`
     gap: 8px;
 `;
 
-const DescriptionContainer = styled(Box)`
-    padding: 15px 20px 28px 30px;
-    & > p {
-        color: #8696a0;
-        font-size: 13px;
-    }
-`;
-
-
-const Profile = ()=> {
-    const { account, setAccount } = useContext(AccountContext)
+const Profile = () => {
+    const { account, setAccount } = useContext(AccountContext);
     const picture = getProfilePictureUrl(account, emptyProfilePicture);
     const [statusMessage, setStatusMessage] = useState(account?.about || '');
     const [draftStatus, setDraftStatus] = useState(account?.about || '');
@@ -122,23 +129,25 @@ const Profile = ()=> {
     };
 
     return (
-        <>
+        <Wrapper>
             <ImageContainer>
                 <Image
                     src={picture}
-                    alt="displaypicture"
+                    alt={account.name || 'Profile picture'}
                     onError={(event) => setFallbackImage(event, emptyProfilePicture)}
                     referrerPolicy="no-referrer"
                 />
             </ImageContainer>
-            <BoxWrapper>
-                <Typography>Your name</Typography>
-                <Typography>{account.name}</Typography>
-            </BoxWrapper>
-            <DescriptionContainer>
-                <Typography>This is not your username or pin. This name will be visible to your WhatsApp contacts.</Typography>
-            </DescriptionContainer>
-            <StatusWrapper>
+
+            <InfoCard>
+                <Label>Your name</Label>
+                <ValueText>{account.name}</ValueText>
+                <HelperCaption>
+                    This name is visible to your contacts.
+                </HelperCaption>
+            </InfoCard>
+
+            <InfoCard>
                 <Label>About</Label>
                 {isEditingStatus ? (
                     <>
@@ -150,16 +159,18 @@ const Profile = ()=> {
                             value={draftStatus}
                             onChange={(event) => setDraftStatus(event.target.value.slice(0, 140))}
                             placeholder="Add a status message"
-                            variant="standard"
+                            variant="outlined"
+                            size="small"
                             disabled={isSavingStatus}
                             inputProps={{ maxLength: 140 }}
+                            sx={{ mt: 0.5 }}
                         />
                         <Actions>
                             <Typography variant="caption" color={statusError ? 'error' : 'text.secondary'}>
                                 {statusError || `${draftStatus.length}/140`}
                             </Typography>
                             <ButtonGroup>
-                                <Button size="small" onClick={cancelEditingStatus} disabled={isSavingStatus}>
+                                <Button size="small" variant="outlined" onClick={cancelEditingStatus} disabled={isSavingStatus}>
                                     Cancel
                                 </Button>
                                 <Button size="small" variant="contained" onClick={saveStatus} disabled={isSavingStatus}>
@@ -170,22 +181,22 @@ const Profile = ()=> {
                     </>
                 ) : (
                     <>
-                        <StatusText>{statusMessage || 'No status message set.'}</StatusText>
-                        <Button size="small" onClick={startEditingStatus}>
+                        <StatusText sx={!statusMessage ? { color: tokens.colors.textMuted, fontStyle: 'italic' } : undefined}>
+                            {statusMessage || 'No status message set.'}
+                        </StatusText>
+                        <Button size="small" variant="outlined" onClick={startEditingStatus}>
                             {statusMessage ? 'Edit status' : 'Add status'}
                         </Button>
                     </>
                 )}
-            </StatusWrapper>
-            <DescriptionContainer>
-                <Typography>Your status message is visible to people who open your profile.</Typography>
-            </DescriptionContainer>
-            <BoxWrapper>
-                <Typography>Email</Typography>
-                <Typography>{account.email}</Typography>
-            </BoxWrapper>
-        </>
-    )
-}
+            </InfoCard>
+
+            <InfoCard>
+                <Label>Email</Label>
+                <ValueText>{account.email}</ValueText>
+            </InfoCard>
+        </Wrapper>
+    );
+};
 
 export default Profile;

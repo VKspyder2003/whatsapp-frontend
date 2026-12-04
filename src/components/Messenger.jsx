@@ -1,51 +1,48 @@
-import { AppBar, Toolbar, styled, Box } from '@mui/material'
+import { useContext } from 'react';
+import { Box, styled } from '@mui/material';
 
-import { useContext } from 'react'
-import { AccountContext } from '../context/AccountProvider'
+import { AccountContext } from '../context/AccountProvider';
+import { tokens } from '../theme/theme';
 
-// Loading components
-import LoginDialog from './account/LoginDialog'
-import ChatDialog from './chat/ChatDialog'
+import LoginDialog from './account/LoginDialog';
+import ChatDialog from './chat/ChatDialog';
 
-// Custom CSS
 const Container = styled(Box)`
-  height: 100vh;
-  background-color: #d1d7db;
-`
-const Header = styled(AppBar)`
-  height: 125px;
-  background-color: #00A884;
-  box-shadow: none;
-`
+  position: relative;
+  width: 100%;
+  min-height: 100vh;
+  height: 100dvh;
+  background-color: ${tokens.colors.appBg};
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+`;
 
-const LoginHeader = styled(AppBar)`
-  height: 220px;
-  background-color: #00bfa5;
-  box-shadow: none;
-`
+const TopAccent = styled(Box, {
+  shouldForwardProp: (prop) => prop !== 'isLoggedIn',
+})(({ theme, isLoggedIn }) => ({
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  right: 0,
+  height: isLoggedIn ? '116px' : '210px',
+  backgroundColor: tokens.colors.primary,
+  zIndex: 0,
+  [theme.breakpoints.down('lg')]: {
+    display: isLoggedIn ? 'none' : 'block',
+  },
+}));
 
 const Messenger = () => {
-    const { account } = useContext(AccountContext)
+    const { account } = useContext(AccountContext);
 
     return (
         <Container>
-            {account ? (
-                <>
-                    <Header>
-                        <Toolbar></Toolbar>
-                    </Header>
-                    <ChatDialog />
-                </>
-            ) : (
-                <>
-                    <LoginHeader>
-                        <Toolbar></Toolbar>
-                    </LoginHeader>
-                    <LoginDialog />
-                </>
-            )}
+            <TopAccent isLoggedIn={Boolean(account)} />
+            {account ? <ChatDialog /> : <LoginDialog />}
         </Container>
-    )
-}
+    );
+};
 
-export default Messenger
+export default Messenger;

@@ -1,34 +1,34 @@
 import { useContext, useState, useEffect } from "react";
-
 import { Box, styled } from "@mui/material";
 
 import { AccountContext } from "../../../context/AccountProvider";
+import { getConversation, markMessagesRead, setConversation as createConversation } from "../../../service/api";
+import { tokens } from "../../../theme/theme";
 
 import ChatHeader from "./ChatHeader";
 import Messages from "./Messages";
 import Loader from "../../Loader/Loader";
-
-import { getConversation, markMessagesRead, setConversation as createConversation } from "../../../service/api";
 
 const Container = styled(Box)`
     height: 100%;
     display: flex;
     flex-direction: column;
     min-height: 0;
-`
+    background-color: ${tokens.colors.chatCanvas};
+`;
 
 const LoadingArea = styled(Box)`
     flex: 1;
     display: flex;
     align-items: center;
     justify-content: center;
-    background-image: url(${'https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'});
-    background-size: 100px 100px;
-`
+    background-color: ${tokens.colors.chatCanvas};
+    background-image: radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+    background-size: 20px 20px;
+`;
 
 const ChatBox = () => {
-
-    const { person, account, socket, setReadConversationId } = useContext(AccountContext)
+    const { person, account, socket, setReadConversationId } = useContext(AccountContext);
 
     const [conversation, setConversation] = useState(null);
     const [messages, setMessages] = useState([]);
@@ -36,7 +36,6 @@ const ChatBox = () => {
     const [isConversationLoading, setIsConversationLoading] = useState(false);
 
     useEffect(() => {
-        // Reset read conversation when switching chats
         return () => {
             setReadConversationId(null);
         };
@@ -107,27 +106,39 @@ const ChatBox = () => {
                     setIsConversationLoading(false);
                 }
             }
-        }
+        };
 
         getConversationDetails();
 
         return () => {
             isMounted = false;
-        }
+        };
     }, [account?.sub, person?.sub]);
 
     return (
         <Container>
-            <ChatHeader person={person} messages={messages} setMessages={setMessages} isIncognito={isIncognito} setIsIncognito={setIsIncognito} />
+            <ChatHeader
+                person={person}
+                messages={messages}
+                setMessages={setMessages}
+                isIncognito={isIncognito}
+                setIsIncognito={setIsIncognito}
+            />
             {isConversationLoading ? (
                 <LoadingArea>
                     <Loader fill message={`Opening chat with ${person.name}...`} />
                 </LoadingArea>
             ) : (
-                <Messages person={person} conversation={conversation} messages={messages} setMessages={setMessages} isIncognito={isIncognito} />
+                <Messages
+                    person={person}
+                    conversation={conversation}
+                    messages={messages}
+                    setMessages={setMessages}
+                    isIncognito={isIncognito}
+                />
             )}
         </Container>
-    )
-}
+    );
+};
 
 export default ChatBox;

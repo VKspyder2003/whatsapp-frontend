@@ -1,53 +1,63 @@
 import { useState, useEffect, useContext, useRef } from "react";
-
 import { Box, styled, Typography } from "@mui/material";
+import { VisibilityOff } from "@mui/icons-material";
 import { toast } from "react-toastify";
 
-import { AccountContext } from '../../../context/AccountProvider'
+import { AccountContext } from '../../../context/AccountProvider';
+import { getMessages, markMessagesRead, newMessage } from "../../../service/api";
+import { tokens } from "../../../theme/theme";
 
 import Footer from "./Footer";
 import Loader from "../../Loader/Loader";
-
-import { getMessages, markMessagesRead, newMessage } from "../../../service/api";
 import Message from "./Message";
 import NewChat from "./NewChat";
 
-
 const Wrapper = styled(Box)`
-    background-image: url(${'https://user-images.githubusercontent.com/15075759/28719144-86dc0f70-73b1-11e7-911d-60d70fcded21.png'});
-    background-size: 100px 100px;
+    background-color: ${tokens.colors.chatCanvas};
+    background-image: radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px);
+    background-size: 20px 20px;
     flex: 1;
     min-height: 0;
     display: flex;
     flex-direction: column;
-`
+`;
 
-const Component = styled(Box)`
-    flex: 1;
-    min-height: 0;
-    overflow-y: auto;
-    padding: 16px 50px;
+const IncognitoBanner = styled(Box)`
+    background-color: ${tokens.colors.incognitoBg};
+    color: ${tokens.colors.incognitoText};
+    padding: 7px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 500;
+    flex-shrink: 0;
+`;
+
+const Component = styled(Box)(({ theme }) => ({
+    flex: 1,
+    minHeight: 0,
+    overflowY: 'auto',
+    padding: '18px 44px 22px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    [theme.breakpoints.down('md')]: {
+        padding: '16px 20px 18px',
+    },
+    [theme.breakpoints.down('sm')]: {
+        padding: '14px 12px 16px',
+    },
+}));
+
+const MessagesInner = styled(Box)`
+    width: 100%;
+    max-width: 920px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    
-    &::-webkit-scrollbar {
-        width: 8px;
-    }
-    
-    &::-webkit-scrollbar-track {
-        background: transparent;
-    }
-    
-    &::-webkit-scrollbar-thumb {
-        background: #ccc;
-        border-radius: 4px;
-    }
-    
-    &::-webkit-scrollbar-thumb:hover {
-        background: #999;
-    }
-`
+    gap: 4px;
+`;
 
 const Container = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'isOwn'
@@ -56,31 +66,29 @@ const Container = styled(Box, {
     display: 'flex',
     justifyContent: isOwn ? 'flex-end' : 'flex-start',
     alignItems: 'flex-start'
-}))
+}));
 
 const DateSeparator = styled(Box)`
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 16px 0 8px 0;
-    gap: 12px;
-    
-    &::before,
-    &::after {
-        content: '';
-        flex: 1;
-        height: 1px;
-        background-color: rgba(0, 0, 0, 0.1);
-    }
+    margin: 14px 0 8px;
 `;
 
-
-
+const DateBadge = styled(Typography)`
+    background-color: rgba(255, 255, 255, 0.92);
+    color: ${tokens.colors.textSecondary};
+    border: 1px solid ${tokens.colors.border};
+    box-shadow: ${tokens.shadows.xs};
+    border-radius: ${tokens.radii.pill};
+    padding: 3px 12px;
+    font-size: 11.5px;
+    font-weight: 600;
+`;
 
 const Messages = ({ person, conversation, messages, setMessages, isIncognito }) => {
-
-    const [value, setValue] = useState('')
-    const [file, setFile] = useState(null)
+    const [value, setValue] = useState('');
+    const [file, setFile] = useState(null);
     const [image, setImage] = useState('');
     const [isLoading, setIsLoading] = useState(true);
     const [isSending, setIsSending] = useState(false);
@@ -90,7 +98,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const activeChatRef = useRef({});
     const isSendingRef = useRef(false);
 
-    const { account, socket } = useContext(AccountContext)
+    const { account, socket } = useContext(AccountContext);
 
     useEffect(() => {
         activeChatRef.current = {
@@ -120,12 +128,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                     });
                 }
             }
-        }
+        };
 
         socket.current?.on('getMessage', handleIncoming);
         return () => {
             socket.current?.off('getMessage', handleIncoming);
-        }
+        };
     }, [socket, setMessages]);
 
     useEffect(() => {
@@ -138,9 +146,9 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             } catch (error) {
                 console.error('Failed to load messages:', error);
             } finally {
-                setIsLoading(false)
+                setIsLoading(false);
             }
-        }
+        };
 
         setIsLoading(true);
         setSendError('');
@@ -177,7 +185,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             text: messageText,
             createdAt: Date.now(),
             isIncognito
-        }
+        };
 
         if (isIncognito) {
             message._id = `local-${Date.now()}`;
@@ -200,9 +208,9 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 socket.current?.emit('sendMessage', message);
                 setMessages((prev) => [...prev, message]);
             }
-            setValue('')
-            setFile(null)
-            setImage('')
+            setValue('');
+            setFile(null);
+            setImage('');
         } catch (error) {
             console.error('Failed to send message:', error);
             const errorMessage = error?.message || 'Failed to send message. Please try again.';
@@ -212,7 +220,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             isSendingRef.current = false;
             setIsSending(false);
         }
-    }
+    };
 
     const getDateSeparator = (messageDate) => {
         const today = new Date();
@@ -225,7 +233,11 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
 
         if (isToday) return 'Today';
         if (isYesterday) return 'Yesterday';
-        return msgDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: msgDate.getFullYear() !== today.getFullYear() ? 'numeric' : undefined });
+        return msgDate.toLocaleDateString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            year: msgDate.getFullYear() !== today.getFullYear() ? 'numeric' : undefined
+        });
     };
 
     const renderMessagesWithDateSeparators = () => {
@@ -238,9 +250,9 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             if (currentDate !== lastDate) {
                 result.push(
                     <DateSeparator key={`date-${currentDate}`}>
-                        <Typography variant="caption" style={{ color: '#999', fontSize: '12px', fontWeight: 500 }}>
+                        <DateBadge variant="caption">
                             {getDateSeparator(message.createdAt)}
-                        </Typography>
+                        </DateBadge>
                     </DateSeparator>
                 );
                 lastDate = currentDate;
@@ -260,19 +272,25 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
 
     return (
         <Wrapper>
+            {isIncognito && (
+                <IncognitoBanner>
+                    <VisibilityOff sx={{ fontSize: 15 }} />
+                    <span>Incognito mode is on — messages here will not be saved to chat history.</span>
+                </IncognitoBanner>
+            )}
             {isLoading ? (
                 <Box style={{ flex: 1, minHeight: 0, display: "flex" }}>
                     <Loader fill message={`Loading messages with ${person.name}...`} />
                 </Box>
-            ) : (
-                messages.length > 0 ? (
-                    <Component>
+            ) : messages.length > 0 ? (
+                <Component>
+                    <MessagesInner>
                         {renderMessagesWithDateSeparators()}
-                    </Component>
-                ) : (
-                    <NewChat />
-                ))
-            }
+                    </MessagesInner>
+                </Component>
+            ) : (
+                <NewChat />
+            )}
             <Footer
                 sendText={sendText}
                 setValue={setValue}
@@ -285,7 +303,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 onClearSendError={() => setSendError('')}
             />
         </Wrapper>
-    )
-}
+    );
+};
 
 export default Messages;
