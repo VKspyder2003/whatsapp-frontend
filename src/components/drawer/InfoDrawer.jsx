@@ -25,6 +25,7 @@ const Body = styled(Box)`
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     padding: 24px 20px;
 `;
 

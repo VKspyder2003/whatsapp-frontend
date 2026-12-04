@@ -79,6 +79,7 @@ const Actions = styled(Box)`
 const ButtonGroup = styled(Box)`
     display: flex;
     gap: 8px;
+    flex-shrink: 0;
 `;
 
 const Profile = () => {
@@ -154,19 +155,34 @@ const Profile = () => {
                         <TextField
                             fullWidth
                             multiline
-                            minRows={2}
-                            maxRows={4}
+                            rows={3}
                             value={draftStatus}
                             onChange={(event) => setDraftStatus(event.target.value.slice(0, 140))}
                             placeholder="Add a status message"
                             variant="outlined"
                             size="small"
                             disabled={isSavingStatus}
-                            inputProps={{ maxLength: 140 }}
+                            InputProps={{
+                                inputComponent: 'textarea'
+                            }}
+                            inputProps={{
+                                type: undefined,
+                                maxLength: 140,
+                                'aria-label': 'About status message',
+                                style: {
+                                    resize: 'none',
+                                    lineHeight: 1.45,
+                                    overflowY: 'auto'
+                                }
+                            }}
                             sx={{ mt: 0.5 }}
                         />
                         <Actions>
-                            <Typography variant="caption" color={statusError ? 'error' : 'text.secondary'}>
+                            <Typography
+                                variant="caption"
+                                color={statusError ? 'error' : 'text.secondary'}
+                                sx={{ fontVariantNumeric: 'tabular-nums', minWidth: 0, overflowWrap: 'anywhere' }}
+                            >
                                 {statusError || `${draftStatus.length}/140`}
                             </Typography>
                             <ButtonGroup>
