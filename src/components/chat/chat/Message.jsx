@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Box, IconButton, Typography, styled } from "@mui/material";
 import { GetApp, InsertDriveFile, PictureAsPdf } from "@mui/icons-material";
 import { toast } from "react-toastify";
@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { downloadMedia, formatDate, formatFileSize, getMessageAttachmentInfo } from "../../../utils/common-utils";
 import { AccountContext } from "../../../context/AccountProvider";
 import { tokens } from "../../../theme/theme";
+import AuthenticatedImage from "./AuthenticatedImage";
 
 const IncomingBubble = styled(Box)(({ theme }) => ({
     backgroundColor: tokens.colors.bubbleIncoming,
@@ -152,6 +153,10 @@ const AttachmentMessage = ({ message }) => {
     const formattedSize = formatFileSize(size);
     const showImageThumbnail = isImage && Boolean(url) && !imageFailed;
 
+    useEffect(() => {
+        setImageFailed(false);
+    }, [url]);
+
     const handleDownload = async (event) => {
         try {
             await downloadMedia(event, { url, filename, mimeType });
@@ -172,9 +177,10 @@ const AttachmentMessage = ({ message }) => {
             <MediaWrapper>
                 {showImageThumbnail ? (
                     <Box sx={{ position: 'relative' }}>
-                        <PreviewImage
+                        <AuthenticatedImage
                             src={url}
                             alt={filename}
+                            ImageComponent={PreviewImage}
                             onError={() => setImageFailed(true)}
                         />
                         <OverlayDownloadButton

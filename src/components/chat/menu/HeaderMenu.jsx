@@ -10,7 +10,7 @@ const HeaderMenu = ({ setOpenDrawer }) => {
     const [anchorEl, setAnchorEl] = useState(null);
     const [confirmationModalOpen, setConfirmationModalOpen] = useState(false);
 
-    const { setAccount } = useContext(AccountContext);
+    const { logout, setAccount } = useContext(AccountContext);
     const isOpen = Boolean(anchorEl);
 
     const handleClose = () => {
@@ -27,7 +27,11 @@ const HeaderMenu = ({ setOpenDrawer }) => {
     };
 
     const handleLogout = () => {
-        setAccount(null);
+        if (typeof logout === 'function') {
+            logout();
+        } else {
+            setAccount?.(null);
+        }
         handleClose();
     };
 

@@ -35,12 +35,13 @@ const TopAccent = styled(Box, {
 }));
 
 const Messenger = () => {
-    const { account } = useContext(AccountContext);
+    const { account, authToken } = useContext(AccountContext);
+    const isAuthenticated = Boolean(account?.sub && authToken);
 
     return (
         <Container>
-            <TopAccent isLoggedIn={Boolean(account)} />
-            {account ? <ChatDialog /> : <LoginDialog />}
+            <TopAccent isLoggedIn={isAuthenticated} />
+            {isAuthenticated ? <ChatDialog /> : <LoginDialog />}
         </Container>
     );
 };

@@ -1,6 +1,15 @@
 import axios from 'axios'
+import { configureAxiosAuth } from './auth-session';
+
+configureAxiosAuth(axios);
 
 const url = process.env.REACT_APP_BACKEND_URL || 'http://localhost:8000'
+
+const getSafeLogMessage = (error) => (
+    error?.response?.data?.message ||
+    error?.message ||
+    'Request failed.'
+);
 
 const getApiError = (error, fallbackMessage) => {
     const apiError = new Error(fallbackMessage)
@@ -22,12 +31,12 @@ const getApiError = (error, fallbackMessage) => {
     return apiError
 }
 
-export const addUser = async (data) => {
+export const loginWithGoogle = async (credential) => {
     try {
-        let response = await axios.post(`${url}/add`, data);
+        const response = await axios.post(`${url}/auth/google`, { credential });
         return response.data;
     } catch (error) {
-        throw getApiError(error, 'Failed to add user.')
+        throw getApiError(error, 'Unable to sign in with Google.');
     }
 }
 
@@ -54,7 +63,7 @@ export const setConversation = async (data) => {
         let response = await axios.post(`${url}/conversation/add`, data);
         return response.data;
     } catch (error) {
-        console.log('Error while calling setConversation API ', error);
+        console.log('Error while calling setConversation API:', getSafeLogMessage(error));
     }
 }
 
@@ -63,7 +72,7 @@ export const getConversation = async (data) => {
         let response = await axios.post(`${url}/conversation/get`, data);
         return response.data;
     } catch (error) {
-        console.log('Error while calling getConversation API ', error);
+        console.log('Error while calling getConversation API:', getSafeLogMessage(error));
     }
 }
 
@@ -89,7 +98,7 @@ export const getMessages = async (id) => {
         let response = await axios.get(`${url}/message/get/${id}`);
         return response.data;
     } catch (error) {
-        console.log('Error while calling getMessage API ', error);
+        console.log('Error while calling getMessage API:', getSafeLogMessage(error));
     }
 }
 
@@ -113,6 +122,6 @@ export const clearConversation = async(conversationId, data) => {
     try {
         return await axios.post(`${url}/conversation/clear/${conversationId}`, data);
     } catch (error) {
-        console.log('Error while clearConversation API ', error);
+        console.log('Error while clearConversation API:', getSafeLogMessage(error));
     }
 }

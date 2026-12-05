@@ -1,57 +1,99 @@
-import { createContext, useState, useRef, useEffect } from 'react'
+import { createContext, useCallback, useEffect, useRef, useState } from 'react';
+import { io } from 'socket.io-client';
 
-import { io } from 'socket.io-client'
+import {
+    clearAuthToken,
+    handleUnauthorized,
+    retireLegacyPersistedAccount,
+    setAuthToken as storeMemoryAuthToken,
+    setUnauthorizedHandler
+} from '../service/auth-session';
 
-export const AccountContext = createContext(null)
+export const AccountContext = createContext(null);
 
-const ACCOUNT_STORAGE_KEY = 'whatsapp-clone-account'
-
-const getStoredAccount = () => {
-    try {
-        const storedAccount = localStorage.getItem(ACCOUNT_STORAGE_KEY)
-        return storedAccount ? JSON.parse(storedAccount) : null
-    } catch (error) {
-        try {
-            localStorage.removeItem(ACCOUNT_STORAGE_KEY)
-        } catch (storageError) {
-            console.error('Unable to clear invalid stored account:', storageError)
-        }
-        return null
+const isSocketAuthError = (error) => {
+    const code = error?.data?.code;
+    if (code === 'AUTH_REQUIRED' || code === 'AUTH_EXPIRED' || code === 'AUTH_INVALID') {
+        return true;
     }
-}
 
-const persistAccount = (accountData) => {
-    try {
-        if (accountData) {
-            localStorage.setItem(ACCOUNT_STORAGE_KEY, JSON.stringify(accountData))
-        } else {
-            localStorage.removeItem(ACCOUNT_STORAGE_KEY)
-        }
-    } catch (error) {
-        console.error('Unable to update stored account:', error)
+    const message = typeof error?.message === 'string' ? error.message.toLowerCase() : '';
+    return (
+        message.includes('authentication required') ||
+        message.includes('authentication token has expired') ||
+        message.includes('invalid authentication token')
+    );
+};
+
+const toSafeSocketUser = (user) => {
+    if (!user || typeof user !== 'object') {
+        return null;
     }
-}
+    const { token: _ignoredToken, credential: _ignoredCredential, ...safeProfile } = user;
+    return safeProfile;
+};
 
 const AccountProvider = ({ children }) => {
-
-    const [account, setAccountState] = useState(getStoredAccount);
+    // Stage 0B: both account profile and JWT live strictly in React/application memory.
+    const [account, setAccountState] = useState(null);
+    const [authToken, setAuthTokenState] = useState(null);
     const [person, setPerson] = useState({});
-    const [activeUsers, setActiveUsers] = useState([])
-    const [newMessageFlag, setNewMessageFlag] = useState(false)
-    const [updateMessage, setUpdateMessage] = useState(false)
-    const [readConversationId, setReadConversationId] = useState(null)
-    const [lastSentMessage, setLastSentMessage] = useState(null)
-    const [readSyncEvent, setReadSyncEvent] = useState(null)
+    const [activeUsers, setActiveUsers] = useState([]);
+    const [newMessageFlag, setNewMessageFlag] = useState(false);
+    const [updateMessage, setUpdateMessage] = useState(false);
+    const [readConversationId, setReadConversationId] = useState(null);
+    const [lastSentMessage, setLastSentMessage] = useState(null);
+    const [readSyncEvent, setReadSyncEvent] = useState(null);
 
     const socket = useRef();
-    const accountRef = useRef(account);
+    const accountRef = useRef(null);
+    const authTokenRef = useRef(null);
+    const connectedTokenRef = useRef(null);
+
+    const resetSessionState = useCallback(() => {
+        clearAuthToken();
+        retireLegacyPersistedAccount();
+
+        accountRef.current = null;
+        authTokenRef.current = null;
+        connectedTokenRef.current = null;
+
+        setAuthTokenState(null);
+        setAccountState(null);
+        setPerson({});
+        setActiveUsers([]);
+        setLastSentMessage(null);
+        setReadSyncEvent(null);
+        setReadConversationId(null);
+
+        const socketInstance = socket.current;
+        if (socketInstance) {
+            socketInstance.auth = {};
+            socketInstance.disconnect();
+        }
+    }, []);
+
+    useEffect(() => {
+        retireLegacyPersistedAccount();
+        clearAuthToken();
+    }, []);
+
+    useEffect(() => {
+        return setUnauthorizedHandler(() => {
+            resetSessionState();
+        });
+    }, [resetSessionState]);
 
     useEffect(() => {
         accountRef.current = account;
     }, [account]);
 
     useEffect(() => {
-        const socketUrl = process.env.REACT_APP_SOCKET_URL || 'http://localhost:8000'
+        authTokenRef.current = authToken;
+    }, [authToken]);
+
+    useEffect(() => {
+        const socketUrl = process.env.REACT_APP_SOCKET_URL || 'http://localhost:8000';
         const socketInstance = io(socketUrl, {
             autoConnect: false,
             reconnection: true,
@@ -63,19 +105,25 @@ const AccountProvider = ({ children }) => {
 
         const handleConnect = () => {
             const currentAccount = accountRef.current;
-            console.log('Socket connected with ID:', socketInstance.id);
+            const currentToken = authTokenRef.current;
 
-            if (currentAccount) {
-                socketInstance.emit('addUser', currentAccount);
+            if (!currentAccount?.sub || !currentToken) {
+                socketInstance.disconnect();
+                return;
             }
+
+            socketInstance.emit('addUser', toSafeSocketUser(currentAccount));
         };
 
         const handleDisconnect = () => {
-            console.log('Socket disconnected');
+            connectedTokenRef.current = null;
         };
 
         const handleConnectError = (error) => {
-            console.error('Socket connection error:', error);
+            console.error('Socket connection error:', error?.message || 'Unable to connect.');
+            if (isSocketAuthError(error)) {
+                handleUnauthorized();
+            }
         };
 
         const handleActiveUsers = (users) => {
@@ -83,7 +131,7 @@ const AccountProvider = ({ children }) => {
         };
 
         const handleSocketError = (error) => {
-            console.error('Socket error:', error);
+            console.error('Socket error:', error?.message || 'Socket operation failed.');
         };
 
         socketInstance.on('connect', handleConnect);
@@ -92,7 +140,9 @@ const AccountProvider = ({ children }) => {
         socketInstance.on('getUsers', handleActiveUsers);
         socketInstance.on('error', handleSocketError);
 
-        if (accountRef.current) {
+        if (accountRef.current?.sub && authTokenRef.current) {
+            socketInstance.auth = { token: authTokenRef.current };
+            connectedTokenRef.current = authTokenRef.current;
             socketInstance.connect();
         }
 
@@ -102,47 +152,101 @@ const AccountProvider = ({ children }) => {
             socketInstance.off('connect_error', handleConnectError);
             socketInstance.off('getUsers', handleActiveUsers);
             socketInstance.off('error', handleSocketError);
+            socketInstance.auth = {};
             socketInstance.disconnect();
+            clearAuthToken();
         };
     }, []);
 
     useEffect(() => {
         const socketInstance = socket.current;
-
         if (!socketInstance) return;
 
-        if (account) {
+        if (account?.sub && authToken) {
+            const tokenChanged = connectedTokenRef.current && connectedTokenRef.current !== authToken;
+            socketInstance.auth = { token: authToken };
+            connectedTokenRef.current = authToken;
+
             if (socketInstance.connected) {
-                socketInstance.emit('addUser', account);
+                if (tokenChanged) {
+                    socketInstance.disconnect();
+                    socketInstance.connect();
+                } else {
+                    socketInstance.emit('addUser', toSafeSocketUser(account));
+                }
             } else {
                 socketInstance.connect();
             }
             return;
         }
 
+        connectedTokenRef.current = null;
         setActiveUsers([]);
+        socketInstance.auth = {};
         socketInstance.disconnect();
-    }, [account]);
+    }, [account, authToken]);
 
-    const setAccount = (accountData) => {
-        setAccountState(accountData)
-        persistAccount(accountData)
+    const setAuthSession = useCallback(({ token, user }) => {
+        const normalizedToken = typeof token === 'string' ? token.trim() : '';
+        const normalizedSub = typeof user?.sub === 'string' ? user.sub.trim() : '';
 
-        if (!accountData) {
-            setPerson({})
-            setActiveUsers([])
-            setLastSentMessage(null)
-            setReadSyncEvent(null)
-        } else if (accountData.sub !== account?.sub) {
-            setLastSentMessage(null)
-            setReadSyncEvent(null)
+        if (!normalizedToken || !normalizedSub) {
+            resetSessionState();
+            return false;
         }
-    }
+
+        const previousSub = accountRef.current?.sub;
+        const safeUser = toSafeSocketUser({ ...user, sub: normalizedSub });
+
+        retireLegacyPersistedAccount();
+        storeMemoryAuthToken(normalizedToken);
+        authTokenRef.current = normalizedToken;
+        accountRef.current = safeUser;
+
+        setAuthTokenState(normalizedToken);
+        setAccountState(safeUser);
+
+        if (previousSub && previousSub !== normalizedSub) {
+            setPerson({});
+            setActiveUsers([]);
+            setLastSentMessage(null);
+            setReadSyncEvent(null);
+            setReadConversationId(null);
+        }
+
+        return true;
+    }, [resetSessionState]);
+
+    const logout = useCallback(() => {
+        resetSessionState();
+    }, [resetSessionState]);
+
+    const setAccount = useCallback((accountData) => {
+        if (!accountData) {
+            resetSessionState();
+            return;
+        }
+
+        const activeToken = authTokenRef.current;
+        const currentSub = accountRef.current?.sub;
+        if (!activeToken || !accountData.sub || (currentSub && accountData.sub !== currentSub)) {
+            resetSessionState();
+            return;
+        }
+
+        const safeUser = toSafeSocketUser(accountData);
+        accountRef.current = safeUser;
+        setAccountState(safeUser);
+    }, [resetSessionState]);
 
     return (
         <AccountContext.Provider value={{
-            account, 
+            account,
+            authToken,
+            isAuthenticated: Boolean(account?.sub && authToken),
             setAccount,
+            setAuthSession,
+            logout,
             person,
             setPerson,
             socket,
@@ -150,7 +254,7 @@ const AccountProvider = ({ children }) => {
             setActiveUsers,
             newMessageFlag,
             setNewMessageFlag,
-            updateMessage, 
+            updateMessage,
             setUpdateMessage,
             readConversationId,
             setReadConversationId,
@@ -161,8 +265,7 @@ const AccountProvider = ({ children }) => {
         }}>
             {children}
         </AccountContext.Provider>
-    )
-
-}
+    );
+};
 
 export default AccountProvider;

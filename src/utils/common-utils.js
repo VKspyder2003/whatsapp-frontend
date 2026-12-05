@@ -1,3 +1,9 @@
+import {
+    getAuthorizationHeaders,
+    handleUnauthorized,
+    isGoogleAuthEndpoint
+} from '../service/auth-session';
+
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export const SUPPORTED_FILE_ACCEPT = '.pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg';
@@ -229,20 +235,63 @@ const ensureFilenameExtension = (filename, mimeType) => {
     return expectedExt ? `${cleanName}${expectedExt}` : cleanName;
 };
 
+export const fetchAuthenticatedMediaResponse = async (
+    fileUrl,
+    { signal, errorMessage = 'Unable to load attachment.' } = {}
+) => {
+    if (!fileUrl) {
+        throw new Error('Attachment URL is unavailable.');
+    }
+
+    const authHeaders = isGoogleAuthEndpoint(fileUrl) ? {} : getAuthorizationHeaders();
+    const fetchOptions = {};
+
+    if (signal) {
+        fetchOptions.signal = signal;
+    }
+    if (Object.keys(authHeaders).length > 0) {
+        fetchOptions.headers = authHeaders;
+    }
+
+    const response = Object.keys(fetchOptions).length > 0
+        ? await fetch(fileUrl, fetchOptions)
+        : await fetch(fileUrl);
+
+    if (response.status === 401 && !isGoogleAuthEndpoint(fileUrl)) {
+        handleUnauthorized();
+        throw new Error('Authentication session expired. Please sign in again.');
+    }
+
+    if (!response.ok) {
+        throw new Error(errorMessage);
+    }
+
+    return response;
+};
+
+export const fetchAuthenticatedMediaBlob = async (fileUrl, { signal } = {}) => {
+    const response = await fetchAuthenticatedMediaResponse(fileUrl, {
+        signal,
+        errorMessage: 'Unable to load attachment.'
+    });
+    const blob = await response.blob();
+    const mimeType =
+        response.headers?.get?.('content-type') ||
+        blob.type ||
+        '';
+
+    return { blob, mimeType };
+};
+
 export const downloadMedia = async (e, target) => {
     if (e?.preventDefault) {
         e.preventDefault();
     }
 
     const fileUrl = typeof target === 'string' ? target : target?.url;
-    if (!fileUrl) {
-        throw new Error('Attachment URL is unavailable.');
-    }
-
-    const response = await fetch(fileUrl);
-    if (!response.ok) {
-        throw new Error('Unable to download attachment.');
-    }
+    const response = await fetchAuthenticatedMediaResponse(fileUrl, {
+        errorMessage: 'Unable to download attachment.'
+    });
 
     const blob = await response.blob();
     const headerFilename = parseContentDispositionFilename(

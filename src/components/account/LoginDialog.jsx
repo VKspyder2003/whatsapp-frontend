@@ -2,11 +2,10 @@ import { useContext, useState } from 'react';
 import { Paper, Box, Typography, styled } from '@mui/material';
 import { ErrorOutline, LockOutlined } from '@mui/icons-material';
 import { GoogleLogin } from '@react-oauth/google';
-import jwt_decode from 'jwt-decode';
 
 import { qrCodeImage } from '../../constants/data';
 import { AccountContext } from '../../context/AccountProvider';
-import { addUser } from '../../service/api';
+import { loginWithGoogle } from '../../service/api';
 import { tokens } from '../../theme/theme';
 import TitleManager from '../../title/TitleManager';
 import Loader from '../Loader/Loader';
@@ -168,19 +167,30 @@ const ErrorBox = styled(Box)`
 `;
 
 const LoginDialog = () => {
-    const { setAccount } = useContext(AccountContext);
+    const { setAuthSession } = useContext(AccountContext);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
     const onLoginSuccess = async (res) => {
+        const credential = typeof res?.credential === 'string' ? res.credential.trim() : '';
+        if (!credential) {
+            setError('Google credential was not provided. Please try again.');
+            return;
+        }
+
         try {
             setLoading(true);
             setError('');
-            const decoded = jwt_decode(res.credential);
-            const accountData = await addUser(decoded);
-            setAccount(accountData || decoded);
+            const authData = await loginWithGoogle(credential);
+            if (!authData?.token || !authData?.user?.sub) {
+                throw new Error('Authentication response was incomplete. Please try again.');
+            }
+            setAuthSession({
+                token: authData.token,
+                user: authData.user
+            });
         } catch (err) {
-            setError('Unable to sign in. Please try again.');
+            setError(err?.message || 'Unable to sign in. Please try again.');
         } finally {
             setLoading(false);
         }
