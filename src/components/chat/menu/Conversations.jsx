@@ -246,16 +246,44 @@ const Conversations = ({ text }) => {
         );
     }, [account?.sub]);
 
+    const handleSocketMessageDeleted = useCallback((deletionEvent) => {
+        if (!deletionEvent || !account?.sub) {
+            return;
+        }
+
+        const isParticipant = deletionEvent.senderId === account.sub || deletionEvent.receiverId === account.sub;
+        if (!isParticipant) {
+            return;
+        }
+
+        const otherUserSub = deletionEvent.senderId === account.sub
+            ? deletionEvent.receiverId
+            : deletionEvent.senderId;
+
+        setChatSummaries((prev) =>
+            reconcileConversationAfterMessageDeletion(prev, {
+                conversationId: deletionEvent.conversationId || null,
+                partnerSub: otherUserSub || null,
+                messageId: deletionEvent.messageId || deletionEvent._id || null,
+                mode: deletionEvent.mode || (deletionEvent.isDeletedForEveryone ? 'deleteForEveryone' : 'deleteForMe'),
+                deletedMessage: deletionEvent,
+                accountSub: account.sub
+            })
+        );
+    }, [account?.sub]);
+
     useEffect(() => {
         const socketInstance = socket?.current;
         if (!socketInstance || !account?.sub) return;
 
         socketInstance.on('getMessage', handleConversationMessage);
+        socketInstance.on('messageDeleted', handleSocketMessageDeleted);
 
         return () => {
             socketInstance.off('getMessage', handleConversationMessage);
+            socketInstance.off('messageDeleted', handleSocketMessageDeleted);
         };
-    }, [account?.sub, socket, handleConversationMessage]);
+    }, [account?.sub, socket, handleConversationMessage, handleSocketMessageDeleted]);
 
     useEffect(() => {
         if (!lastSentMessage || lastHandledSentRef.current === lastSentMessage) {

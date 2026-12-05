@@ -126,61 +126,27 @@ export const clearConversation = async(conversationId, data) => {
     }
 }
 
-export const deleteMessageForMe = async (messageId, { persistRemotely = false } = {}) => {
+export const deleteMessageForMe = async (messageId) => {
     if (!messageId) {
         throw new Error('Message id is required.');
     }
 
-    // Backend message-deletion APIs are deferred; unless explicitly enabled,
-    // keep deletion isolated as provisional client-side preview state.
-    if (!persistRemotely && process.env.REACT_APP_ENABLE_MESSAGE_DELETE_API !== 'true') {
-        return {
-            persisted: false,
-            provisional: true,
-            mode: 'deleteForMe',
-            messageId
-        };
-    }
-
     try {
         const response = await axios.patch(`${url}/message/${messageId}/delete-for-me`);
-        return {
-            persisted: true,
-            provisional: false,
-            mode: 'deleteForMe',
-            messageId,
-            data: response.data
-        };
+        return response.data;
     } catch (error) {
         throw getApiError(error, 'Failed to delete message for me.');
     }
 }
 
-export const deleteMessageForEveryone = async (messageId, { persistRemotely = false } = {}) => {
+export const deleteMessageForEveryone = async (messageId) => {
     if (!messageId) {
         throw new Error('Message id is required.');
     }
 
-    // Backend message-deletion APIs are deferred; unless explicitly enabled,
-    // keep deletion isolated as provisional client-side preview state.
-    if (!persistRemotely && process.env.REACT_APP_ENABLE_MESSAGE_DELETE_API !== 'true') {
-        return {
-            persisted: false,
-            provisional: true,
-            mode: 'deleteForEveryone',
-            messageId
-        };
-    }
-
     try {
         const response = await axios.patch(`${url}/message/${messageId}/delete-for-everyone`);
-        return {
-            persisted: true,
-            provisional: false,
-            mode: 'deleteForEveryone',
-            messageId,
-            data: response.data
-        };
+        return response.data;
     } catch (error) {
         throw getApiError(error, 'Failed to delete message for everyone.');
     }

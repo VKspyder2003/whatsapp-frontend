@@ -132,3 +132,80 @@ export const applyDeleteForEveryoneToMessage = (
 
     return sanitized;
 };
+
+export const applyServerDeletedMessage = (originalMessage, serverMessage) => {
+    if (!serverMessage) {
+        return originalMessage;
+    }
+
+    const sanitized = {
+        _id: serverMessage._id || originalMessage?._id,
+        conversationId: serverMessage.conversationId || originalMessage?.conversationId,
+        senderId: serverMessage.senderId || originalMessage?.senderId,
+        receiverId: serverMessage.receiverId || originalMessage?.receiverId,
+        createdAt: serverMessage?.createdAt || originalMessage?.createdAt,
+        ...(serverMessage.updatedAt ? { updatedAt: serverMessage.updatedAt } : {}),
+        type: serverMessage.type || 'text',
+        text: typeof serverMessage.text === 'string' ? serverMessage.text : '',
+        deletedFor: Array.isArray(serverMessage.deletedFor) ? [...serverMessage.deletedFor] : [],
+        isDeletedForEveryone: Boolean(serverMessage.isDeletedForEveryone),
+        deletedAt: serverMessage.deletedAt || null,
+        deletedBy: serverMessage.deletedBy || null
+    };
+
+    if (!sanitized.isDeletedForEveryone && sanitized.deletedFor.length === 0 && serverMessage.attachment) {
+        sanitized.attachment = { ...serverMessage.attachment };
+    }
+
+    return sanitized;
+};
+
+export const applyDeletionEventToMessages = (messages = [], deletionEvent, currentUserSub) => {
+    if (!Array.isArray(messages) || !deletionEvent || !currentUserSub) {
+        return messages;
+    }
+
+    const targetId = deletionEvent.messageId || deletionEvent._id;
+    if (!targetId) {
+        return messages;
+    }
+
+    const isForEveryone =
+        deletionEvent.isDeletedForEveryone === true ||
+        deletionEvent.mode === 'deleteForEveryone';
+    const isForMe =
+        !isForEveryone &&
+        Array.isArray(deletionEvent.deletedFor) &&
+        deletionEvent.deletedFor.includes(currentUserSub);
+
+    if (!isForEveryone && !isForMe) {
+        return messages;
+    }
+
+    let changed = false;
+    const nextMessages = messages.map((msg) => {
+        if (String(msg?._id) !== String(targetId)) {
+            return msg;
+        }
+
+        if (isForEveryone) {
+            if (msg.isDeletedForEveryone && msg.text === '' && !msg.attachment) {
+                return msg;
+            }
+            changed = true;
+            return applyDeleteForEveryoneToMessage(
+                { ...msg, senderId: msg.senderId || deletionEvent.deletedBy },
+                msg.senderId || deletionEvent.deletedBy || currentUserSub,
+                deletionEvent.deletedAt || new Date().toISOString()
+            );
+        }
+
+        if (isMessageDeletedForMe(msg, currentUserSub) && msg.text === '' && !msg.attachment) {
+            return msg;
+        }
+        changed = true;
+        return applyDeleteForMeToMessage(msg, currentUserSub);
+    });
+
+    return changed ? nextMessages : messages;
+};

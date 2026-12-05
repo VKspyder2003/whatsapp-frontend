@@ -136,11 +136,16 @@ const AccountProvider = ({ children }) => {
             console.error('Socket error:', error?.message || 'Socket operation failed.');
         };
 
+        const handleAuthExpired = () => {
+            handleUnauthorized();
+        };
+
         socketInstance.on('connect', handleConnect);
         socketInstance.on('disconnect', handleDisconnect);
         socketInstance.on('connect_error', handleConnectError);
         socketInstance.on('getUsers', handleActiveUsers);
         socketInstance.on('error', handleSocketError);
+        socketInstance.on('authExpired', handleAuthExpired);
 
         if (accountRef.current?.sub && authTokenRef.current) {
             socketInstance.auth = { token: authTokenRef.current };
@@ -154,6 +159,7 @@ const AccountProvider = ({ children }) => {
             socketInstance.off('connect_error', handleConnectError);
             socketInstance.off('getUsers', handleActiveUsers);
             socketInstance.off('error', handleSocketError);
+            socketInstance.off('authExpired', handleAuthExpired);
             socketInstance.auth = {};
             socketInstance.disconnect();
             clearAuthToken();

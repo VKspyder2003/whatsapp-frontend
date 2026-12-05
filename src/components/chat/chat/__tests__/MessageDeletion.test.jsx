@@ -61,20 +61,30 @@ const renderChatAndSidebar = ({
     initialConversations = [],
     isIncognito = false
 } = {}) => {
+    let latestMessagesRef = { current: initialMessages };
+    const socketListeners = {};
     const socketEmit = jest.fn();
     const socketRef = {
         current: {
-            on: jest.fn(),
-            off: jest.fn(),
+            on: jest.fn((event, handler) => {
+                socketListeners[event] = socketListeners[event] || [];
+                socketListeners[event].push(handler);
+            }),
+            off: jest.fn((event, handler) => {
+                if (!socketListeners[event]) return;
+                socketListeners[event] = socketListeners[event].filter((fn) => fn !== handler);
+            }),
             emit: socketEmit
         }
+    };
+
+    const triggerSocket = (event, payload) => {
+        (socketListeners[event] || []).forEach((fn) => fn(payload));
     };
 
     getMessages.mockResolvedValue(initialMessages);
     getUsers.mockResolvedValue([alice, bob, charlie]);
     getUserConversations.mockResolvedValue(initialConversations);
-
-    const latestMessagesRef = { current: initialMessages };
 
     const Harness = () => {
         const [messages, setMessagesState] = useState(initialMessages);
@@ -128,6 +138,7 @@ const renderChatAndSidebar = ({
     return {
         ...utils,
         socketEmit,
+        triggerSocket,
         getLatestMessages: () => latestMessagesRef.current
     };
 };
@@ -143,16 +154,23 @@ describe('WhatsApp-style frontend message deletion', () => {
         getConversation.mockResolvedValue(null);
         markMessagesRead.mockResolvedValue({ data: { modifiedCount: 0 } });
         deleteMessageForMe.mockImplementation(async (messageId) => ({
-            persisted: false,
-            provisional: true,
-            mode: 'deleteForMe',
-            messageId
+            _id: messageId,
+            conversationId: 'conv-123',
+            deletedFor: ['alice-sub'],
+            isDeletedForEveryone: false,
+            text: '',
+            type: 'text'
         }));
         deleteMessageForEveryone.mockImplementation(async (messageId) => ({
-            persisted: false,
-            provisional: true,
-            mode: 'deleteForEveryone',
-            messageId
+            _id: messageId,
+            conversationId: 'conv-123',
+            senderId: 'alice-sub',
+            deletedFor: [],
+            isDeletedForEveryone: true,
+            deletedAt: '2026-12-05T15:40:00.000Z',
+            deletedBy: 'alice-sub',
+            text: '',
+            type: 'text'
         }));
     });
 
@@ -334,8 +352,7 @@ describe('WhatsApp-style frontend message deletion', () => {
         expect(stateAfter.map((m) => m._id)).toEqual(['msg-1', 'msg-2', 'msg-3']);
         expect(stateAfter[1].createdAt).toBe('2026-12-05T08:15:00.000Z');
         expect(stateAfter[2].createdAt).toBe('2026-12-05T08:20:00.000Z');
-        // Honest provisional banner is shown (never fake server success toast)
-        expect(within(chatPane).getByRole('status')).toHaveTextContent(/Local preview only/i);
+        expect(within(chatPane).queryByRole('status')).not.toBeInTheDocument();
         expect(toast.success).not.toHaveBeenCalled();
     });
 
@@ -577,7 +594,7 @@ describe('WhatsApp-style frontend message deletion', () => {
         expect(within(chatPane).queryByRole('button', { name: 'Message options' })).not.toBeInTheDocument();
     });
 
-    test('preserves original message when deletion service fails and surfaces error without false success', async () => {
+    test('rolls back optimistic deletion in chat and sidebar and surfaces error when backend API fails', async () => {
         deleteMessageForMe.mockRejectedValueOnce(new Error('Failed to delete message for me.'));
 
         const msg = {
@@ -590,65 +607,175 @@ describe('WhatsApp-style frontend message deletion', () => {
             createdAt: '2026-12-05T13:00:00.000Z'
         };
 
-        renderChatAndSidebar({ initialMessages: [msg] });
+        renderChatAndSidebar({
+            initialMessages: [msg],
+            initialConversations: [{
+                conversation,
+                user: bob,
+                lastMessage: msg,
+                unreadCount: 0,
+                updatedAt: msg.createdAt
+            }]
+        });
 
         const chatPane = screen.getByTestId('chat-pane');
+        const sidebar = screen.getByTestId('sidebar');
         await within(chatPane).findByText('Keep me intact');
+        expect(await within(sidebar).findByText('Keep me intact')).toBeInTheDocument();
 
         fireEvent.click(within(chatPane).getByRole('button', { name: 'Message options' }));
         fireEvent.click(screen.getByText('Delete for me'));
 
         await waitFor(() => {
             expect(toast.error).toHaveBeenCalledWith('Failed to delete message for me.');
+            expect(within(chatPane).getByText('Keep me intact')).toBeInTheDocument();
+            expect(within(sidebar).getByText('Keep me intact')).toBeInTheDocument();
         });
-        expect(within(chatPane).getByText('Keep me intact')).toBeInTheDocument();
         expect(within(chatPane).queryByText('You deleted this message')).not.toBeInTheDocument();
     });
 
-    test('API deletion boundary stays provisional by default and targets expected REST endpoints without swallowing errors when enabled', async () => {
+    test('applies real-time Socket.IO messageDeleted updates to open chat and background sidebar without duplicate updates', async () => {
+        const { act } = require('@testing-library/react');
+        const msgFromBob = {
+            _id: 'msg-rt-1',
+            conversationId: 'conv-123',
+            senderId: 'bob-sub',
+            receiverId: 'alice-sub',
+            type: 'text',
+            text: 'Bob live message',
+            createdAt: '2026-12-05T14:00:00.000Z'
+        };
+        const msgFromCharlie = {
+            _id: 'msg-charlie-latest',
+            conversationId: 'conv-charlie',
+            senderId: 'charlie-sub',
+            receiverId: 'alice-sub',
+            type: 'text',
+            text: 'Charlie unread secret',
+            createdAt: '2026-12-05T14:05:00.000Z'
+        };
+
+        const { triggerSocket } = renderChatAndSidebar({
+            initialMessages: [msgFromBob],
+            initialConversations: [
+                {
+                    conversation,
+                    user: bob,
+                    lastMessage: msgFromBob,
+                    unreadCount: 0,
+                    updatedAt: msgFromBob.createdAt
+                },
+                {
+                    conversation: { _id: 'conv-charlie', members: ['alice-sub', 'charlie-sub'] },
+                    user: charlie,
+                    lastMessage: msgFromCharlie,
+                    unreadCount: 1,
+                    updatedAt: msgFromCharlie.createdAt
+                }
+            ]
+        });
+
+        const chatPane = screen.getByTestId('chat-pane');
+        const sidebar = screen.getByTestId('sidebar');
+        await within(chatPane).findByText('Bob live message');
+        expect(await within(sidebar).findByText('Charlie unread secret')).toBeInTheDocument();
+
+        // Bob deletes his message for everyone -> Alice's open chat & sidebar update immediately
+        act(() => {
+            triggerSocket('messageDeleted', {
+                _id: 'msg-rt-1',
+                messageId: 'msg-rt-1',
+                conversationId: 'conv-123',
+                senderId: 'bob-sub',
+                receiverId: 'alice-sub',
+                mode: 'deleteForEveryone',
+                isDeletedForEveryone: true,
+                deletedBy: 'bob-sub',
+                deletedAt: '2026-12-05T14:01:00.000Z',
+                createdAt: '2026-12-05T14:00:00.000Z'
+            });
+            // Duplicate event is safely ignored cleanly without duplicated nodes
+            triggerSocket('messageDeleted', {
+                _id: 'msg-rt-1',
+                messageId: 'msg-rt-1',
+                conversationId: 'conv-123',
+                senderId: 'bob-sub',
+                receiverId: 'alice-sub',
+                mode: 'deleteForEveryone',
+                isDeletedForEveryone: true,
+                deletedBy: 'bob-sub',
+                deletedAt: '2026-12-05T14:01:00.000Z',
+                createdAt: '2026-12-05T14:00:00.000Z'
+            });
+        });
+
+        await waitFor(() => {
+            expect(within(chatPane).queryByText('Bob live message')).not.toBeInTheDocument();
+            expect(within(chatPane).getAllByText('This message was deleted')).toHaveLength(1);
+            expect(within(sidebar).getByText('This message was deleted')).toBeInTheDocument();
+        });
+
+        // Charlie (background chat) deletes his unread message for everyone -> background sidebar preview updates & unread count reconciles
+        act(() => {
+            triggerSocket('messageDeleted', {
+                _id: 'msg-charlie-latest',
+                messageId: 'msg-charlie-latest',
+                conversationId: 'conv-charlie',
+                senderId: 'charlie-sub',
+                receiverId: 'alice-sub',
+                mode: 'deleteForEveryone',
+                isDeletedForEveryone: true,
+                deletedBy: 'charlie-sub',
+                deletedAt: '2026-12-05T14:06:00.000Z',
+                createdAt: '2026-12-05T14:05:00.000Z'
+            });
+        });
+
+        await waitFor(() => {
+            expect(within(sidebar).queryByText('Charlie unread secret')).not.toBeInTheDocument();
+            expect(within(sidebar).getAllByText('This message was deleted')).toHaveLength(2);
+            expect(within(sidebar).queryByText('1')).not.toBeInTheDocument();
+        });
+    });
+
+    test('real API deletion boundary sends authenticated PATCH requests and propagates backend errors', async () => {
         const realApi = jest.requireActual('../../../../service/api');
-        const patchSpy = jest.spyOn(axios, 'patch');
-
-        const provisionalMe = await realApi.deleteMessageForMe('msg-1');
-        expect(provisionalMe).toEqual({
-            persisted: false,
-            provisional: true,
-            mode: 'deleteForMe',
-            messageId: 'msg-1'
-        });
-
-        const provisionalEveryone = await realApi.deleteMessageForEveryone('msg-2');
-        expect(provisionalEveryone).toEqual({
-            persisted: false,
-            provisional: true,
-            mode: 'deleteForEveryone',
-            messageId: 'msg-2'
-        });
-        expect(patchSpy).not.toHaveBeenCalled();
-
         const origAdapter = axios.defaults.adapter;
+        const calls = [];
+
         axios.defaults.adapter = async (config) => {
-            const err = new Error('Forbidden');
-            err.config = config;
-            err.response = {
-                status: 403,
-                statusText: 'Forbidden',
-                data: { message: 'Only the sender can delete for everyone.' },
+            calls.push({ url: config.url, method: config.method });
+            if (config.url.endsWith('/delete-for-everyone')) {
+                const err = new Error('Forbidden');
+                err.config = config;
+                err.response = {
+                    status: 403,
+                    statusText: 'Forbidden',
+                    data: { message: 'Only the message sender can delete this message for everyone.' },
+                    config
+                };
+                throw err;
+            }
+            return {
+                data: { _id: 'msg-1', deletedFor: ['alice-sub'], text: '' },
+                status: 200,
+                statusText: 'OK',
+                headers: {},
                 config
             };
-            throw err;
         };
 
         try {
-            await expect(
-                realApi.deleteMessageForEveryone('msg-2', { persistRemotely: true })
-            ).rejects.toMatchObject({
+            const okRes = await realApi.deleteMessageForMe('msg-1');
+            expect(okRes).toEqual({ _id: 'msg-1', deletedFor: ['alice-sub'], text: '' });
+            expect(calls[0]).toEqual({ url: expect.stringMatching(/\/message\/msg-1\/delete-for-me$/), method: 'patch' });
+
+            await expect(realApi.deleteMessageForEveryone('msg-2')).rejects.toMatchObject({
                 status: 403,
-                message: 'Only the sender can delete for everyone.'
+                message: 'Only the message sender can delete this message for everyone.'
             });
         } finally {
             axios.defaults.adapter = origAdapter;
-            patchSpy.mockRestore();
         }
     });
 });

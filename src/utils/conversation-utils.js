@@ -190,6 +190,8 @@ export const reconcileConversationAfterMessageDeletion = (
         mode = null,
         deletedMessage = null,
         remainingMessages = null,
+        isRollback = false,
+        rollbackMessages = null,
         accountSub = null
     } = {}
 ) => {
@@ -208,22 +210,51 @@ export const reconcileConversationAfterMessageDeletion = (
             return summary;
         }
 
-        const messagesList = Array.isArray(remainingMessages) ? remainingMessages : [];
-        let nextLastMessage = summary.lastMessage;
-
-        if (mode === 'deleteForMe') {
-            const visibleCandidates = messagesList.filter(
+        if (isRollback && Array.isArray(rollbackMessages)) {
+            const visibleCandidates = rollbackMessages.filter(
                 (msg) => !isMessageDeletedForMe(msg, accountSub)
             );
             const latestVisible = visibleCandidates.length > 0
                 ? visibleCandidates[visibleCandidates.length - 1]
-                : null;
+                : rollbackMessages[rollbackMessages.length - 1] || null;
+            const restoredLastMessage = latestVisible ? toSanitizedSummaryLastMessage(latestVisible) : summary.lastMessage;
+            if (restoredLastMessage === summary.lastMessage) {
+                return summary;
+            }
+            changed = true;
+            return {
+                ...summary,
+                lastMessage: restoredLastMessage
+            };
+        }
 
-            if (latestVisible) {
-                nextLastMessage = toSanitizedSummaryLastMessage(latestVisible);
-            } else if (deletedMessage && summary.lastMessage?._id === deletedMessage._id) {
-                nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
-            } else if (deletedMessage && !summary.lastMessage?._id) {
+        const hasMessageList = Array.isArray(remainingMessages);
+        const messagesList = hasMessageList ? remainingMessages : [];
+        let nextLastMessage = summary.lastMessage;
+        let nextUnreadCount = summary.unreadCount || 0;
+
+        if (mode === 'deleteForMe') {
+            if (hasMessageList) {
+                const visibleCandidates = messagesList.filter(
+                    (msg) => !isMessageDeletedForMe(msg, accountSub)
+                );
+                const latestVisible = visibleCandidates.length > 0
+                    ? visibleCandidates[visibleCandidates.length - 1]
+                    : null;
+
+                if (latestVisible) {
+                    nextLastMessage = toSanitizedSummaryLastMessage(latestVisible);
+                } else if (deletedMessage && summary.lastMessage?._id === deletedMessage._id) {
+                    nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
+                } else if (deletedMessage && !summary.lastMessage?._id) {
+                    nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
+                }
+            } else if (
+                deletedMessage &&
+                Array.isArray(deletedMessage.deletedFor) &&
+                deletedMessage.deletedFor.includes(accountSub) &&
+                (!summary.lastMessage?._id || summary.lastMessage._id === messageId)
+            ) {
                 nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
             }
         } else if (mode === 'deleteForEveryone') {
@@ -235,11 +266,30 @@ export const reconcileConversationAfterMessageDeletion = (
                 (messageId && latestInChat?._id === messageId);
 
             if (targetedLatest && deletedMessage) {
+                const wasAlreadyDeletedForEveryone = Boolean(summary.lastMessage?.isDeletedForEveryone);
                 nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
+
+                if (
+                    !wasAlreadyDeletedForEveryone &&
+                    nextUnreadCount > 0 &&
+                    deletedMessage.senderId &&
+                    deletedMessage.senderId !== accountSub
+                ) {
+                    nextUnreadCount = Math.max(0, nextUnreadCount - 1);
+                }
             }
         }
 
-        if (nextLastMessage === summary.lastMessage) {
+        const lastMsgSame =
+            nextLastMessage === summary.lastMessage ||
+            (
+                nextLastMessage?._id === summary.lastMessage?._id &&
+                nextLastMessage?.text === summary.lastMessage?.text &&
+                Boolean(nextLastMessage?.isDeletedForEveryone) === Boolean(summary.lastMessage?.isDeletedForEveryone) &&
+                JSON.stringify(nextLastMessage?.deletedFor || []) === JSON.stringify(summary.lastMessage?.deletedFor || [])
+            );
+
+        if (lastMsgSame && nextUnreadCount === (summary.unreadCount || 0)) {
             return summary;
         }
 
@@ -247,7 +297,8 @@ export const reconcileConversationAfterMessageDeletion = (
         // Preserve original conversation updatedAt and ordering; deletion is not a new message activity.
         return {
             ...summary,
-            lastMessage: nextLastMessage
+            lastMessage: nextLastMessage,
+            unreadCount: nextUnreadCount
         };
     });
 
