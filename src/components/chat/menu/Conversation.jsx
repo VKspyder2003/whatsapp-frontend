@@ -188,7 +188,7 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
         setIsLoading(false);
     };
 
-    const previewLabel = formatConversationPreview(message);
+    const previewLabel = formatConversationPreview(message, account?.sub);
 
     return (
         <Component

@@ -1,16 +1,29 @@
 import { useState, useEffect, useContext, useRef } from "react";
-import { Box, styled, Typography } from "@mui/material";
-import { VisibilityOff } from "@mui/icons-material";
+import { Box, Button, styled, Typography } from "@mui/material";
+import { InfoOutlined, VisibilityOff } from "@mui/icons-material";
 import { toast } from "react-toastify";
 
 import { AccountContext } from '../../../context/AccountProvider';
-import { getMessages, markMessagesRead, newMessage, uploadFile } from "../../../service/api";
+import {
+    deleteMessageForEveryone,
+    deleteMessageForMe,
+    getMessages,
+    markMessagesRead,
+    newMessage,
+    uploadFile
+} from "../../../service/api";
+import {
+    applyDeleteForEveryoneToMessage,
+    applyDeleteForMeToMessage,
+    isIncognitoMessage
+} from "../../../utils/message-deletion";
 import { tokens } from "../../../theme/theme";
 
 import Footer from "./Footer";
 import Loader from "../../Loader/Loader";
 import Message from "./Message";
 import NewChat from "./NewChat";
+import DeleteMessageConfirmationModal from "../../modals/DeleteMessageConfirmationModal";
 
 const Wrapper = styled(Box)`
     background-color: ${tokens.colors.chatCanvas};
@@ -32,6 +45,19 @@ const IncognitoBanner = styled(Box)`
     gap: 8px;
     font-size: 12.5px;
     font-weight: 500;
+    flex-shrink: 0;
+`;
+
+const ProvisionalNoticeBanner = styled(Box)`
+    background-color: ${tokens.colors.warningSoft};
+    color: ${tokens.colors.textPrimary};
+    border-bottom: 1px solid ${tokens.colors.warningBorder};
+    padding: 6px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 12.5px;
     flex-shrink: 0;
 `;
 
@@ -93,13 +119,21 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const [isUploading, setIsUploading] = useState(false);
     const [isSending, setIsSending] = useState(false);
     const [sendError, setSendError] = useState('');
+    const [pendingDeleteForEveryone, setPendingDeleteForEveryone] = useState(null);
+    const [isDeletingMessage, setIsDeletingMessage] = useState(false);
+    const [provisionalDeletionNotice, setProvisionalDeletionNotice] = useState('');
 
     const scrollRef = useRef();
     const activeChatRef = useRef({});
     const isSendingRef = useRef(false);
     const uploadedAttachmentRef = useRef(null);
+    const messagesRef = useRef(messages);
 
-    const { account, socket, setLastSentMessage, setReadSyncEvent } = useContext(AccountContext);
+    const { account, socket, setLastSentMessage, setReadSyncEvent, setMessageDeletionEvent } = useContext(AccountContext);
+
+    useEffect(() => {
+        messagesRef.current = messages;
+    }, [messages]);
 
     useEffect(() => {
         activeChatRef.current = {
@@ -179,6 +213,8 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
 
         setIsLoading(true);
         setSendError('');
+        setPendingDeleteForEveryone(null);
+        setProvisionalDeletionNotice('');
         if (conversationId) {
             getMessageDetails();
         } else {
@@ -304,6 +340,84 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
         }
     };
 
+    const executeMessageDeletion = async (targetMessage, mode) => {
+        if (
+            !targetMessage?._id ||
+            !account?.sub ||
+            isIncognito ||
+            isIncognitoMessage(targetMessage) ||
+            isDeletingMessage
+        ) {
+            return;
+        }
+
+        if (mode === 'deleteForEveryone' && targetMessage.senderId !== account.sub) {
+            return;
+        }
+
+        setIsDeletingMessage(true);
+        try {
+            const result = mode === 'deleteForEveryone'
+                ? await deleteMessageForEveryone(targetMessage._id)
+                : await deleteMessageForMe(targetMessage._id);
+
+            const updatedMessage = mode === 'deleteForEveryone'
+                ? applyDeleteForEveryoneToMessage(targetMessage, account.sub)
+                : applyDeleteForMeToMessage(targetMessage, account.sub);
+
+            const nextMessages = (messagesRef.current || []).map((msg) =>
+                msg._id === targetMessage._id ? updatedMessage : msg
+            );
+
+            messagesRef.current = nextMessages;
+            setMessages(nextMessages);
+
+            setMessageDeletionEvent?.({
+                conversationId: targetMessage.conversationId || conversation?._id || null,
+                partnerSub: person?.sub || null,
+                messageId: targetMessage._id,
+                mode,
+                deletedMessage: updatedMessage,
+                remainingMessages: nextMessages,
+                provisional: Boolean(result?.provisional),
+                token: `del-${targetMessage._id}-${Date.now()}-${Math.random()}`
+            });
+
+            if (result?.provisional && !result?.persisted) {
+                setProvisionalDeletionNotice(
+                    'Local preview only: message deletion is provisional on this client and not yet saved on the server or synced to the other participant.'
+                );
+            } else {
+                setProvisionalDeletionNotice('');
+            }
+        } catch (error) {
+            console.error('Failed to delete message:', error?.message || error);
+            toast?.error?.(error?.message || 'Unable to delete message. Please try again.');
+        } finally {
+            setIsDeletingMessage(false);
+            if (mode === 'deleteForEveryone') {
+                setPendingDeleteForEveryone(null);
+            }
+        }
+    };
+
+    const handleDeleteForMe = (targetMessage) => {
+        executeMessageDeletion(targetMessage, 'deleteForMe');
+    };
+
+    const handleRequestDeleteForEveryone = (targetMessage) => {
+        if (
+            !targetMessage?._id ||
+            !account?.sub ||
+            isIncognito ||
+            isIncognitoMessage(targetMessage) ||
+            targetMessage.senderId !== account.sub
+        ) {
+            return;
+        }
+        setPendingDeleteForEveryone(targetMessage);
+    };
+
     const getDateSeparator = (messageDate) => {
         const today = new Date();
         const yesterday = new Date(today);
@@ -344,7 +458,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
 
             result.push(
                 <Container ref={index === messages.length - 1 ? scrollRef : null} key={message?._id || index} isOwn={isOwn}>
-                    <Message message={message} />
+                    <Message
+                        message={message}
+                        isIncognito={isIncognito}
+                        onDeleteForMe={handleDeleteForMe}
+                        onRequestDeleteForEveryone={handleRequestDeleteForEveryone}
+                    />
                 </Container>
             );
         });
@@ -359,6 +478,22 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                     <VisibilityOff sx={{ fontSize: 15 }} />
                     <span>Incognito mode is on — messages here will not be saved to chat history.</span>
                 </IncognitoBanner>
+            )}
+            {provisionalDeletionNotice && (
+                <ProvisionalNoticeBanner role="status">
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        <InfoOutlined sx={{ fontSize: 16, color: tokens.colors.warning, flexShrink: 0 }} />
+                        <span>{provisionalDeletionNotice}</span>
+                    </Box>
+                    <Button
+                        size="small"
+                        variant="text"
+                        onClick={() => setProvisionalDeletionNotice('')}
+                        sx={{ minWidth: 'auto', fontWeight: 600, color: tokens.colors.textPrimary }}
+                    >
+                        Dismiss
+                    </Button>
+                </ProvisionalNoticeBanner>
             )}
             {isLoading ? (
                 <Box style={{ flex: 1, minHeight: 0, display: "flex" }}>
@@ -384,6 +519,16 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 isSending={isSending}
                 sendError={sendError}
                 onClearSendError={() => setSendError('')}
+            />
+            <DeleteMessageConfirmationModal
+                open={Boolean(pendingDeleteForEveryone)}
+                isSubmitting={isDeletingMessage}
+                onCancel={() => setPendingDeleteForEveryone(null)}
+                onConfirm={() => {
+                    if (pendingDeleteForEveryone) {
+                        executeMessageDeletion(pendingDeleteForEveryone, 'deleteForEveryone');
+                    }
+                }}
             />
         </Wrapper>
     );

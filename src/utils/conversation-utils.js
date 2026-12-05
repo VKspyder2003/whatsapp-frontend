@@ -1,3 +1,5 @@
+import { isMessageDeletedForMe } from './message-deletion';
+
 const getSummaryTimestamp = (summary) => {
     const raw = summary?.updatedAt || summary?.lastMessage?.createdAt || 0;
     const timestamp = new Date(raw).getTime();
@@ -144,4 +146,110 @@ export const upsertConversationSummary = (
     };
 
     return sortConversationSummaries([newSummary, ...prevSummaries]);
+};
+
+const toSanitizedSummaryLastMessage = (message) => {
+    if (!message) return null;
+
+    if (message.isDeletedForEveryone || (Array.isArray(message.deletedFor) && message.deletedFor.length > 0)) {
+        return {
+            ...(message._id ? { _id: message._id } : {}),
+            senderId: message.senderId,
+            receiverId: message.receiverId,
+            conversationId: message.conversationId,
+            type: 'text',
+            text: '',
+            createdAt: message.createdAt,
+            ...(message.isDeletedForEveryone ? {
+                isDeletedForEveryone: true,
+                deletedAt: message.deletedAt,
+                deletedBy: message.deletedBy
+            } : {}),
+            ...(Array.isArray(message.deletedFor) ? { deletedFor: [...message.deletedFor] } : {})
+        };
+    }
+
+    return {
+        ...(message._id ? { _id: message._id } : {}),
+        senderId: message.senderId,
+        receiverId: message.receiverId,
+        conversationId: message.conversationId,
+        type: message.type,
+        text: message.text,
+        ...(message.attachment ? { attachment: message.attachment } : {}),
+        createdAt: message.createdAt
+    };
+};
+
+export const reconcileConversationAfterMessageDeletion = (
+    prevSummaries = [],
+    {
+        conversationId = null,
+        partnerSub = null,
+        messageId = null,
+        mode = null,
+        deletedMessage = null,
+        remainingMessages = null,
+        accountSub = null
+    } = {}
+) => {
+    if (!accountSub || (!conversationId && !partnerSub)) {
+        return prevSummaries;
+    }
+
+    let changed = false;
+    const nextSummaries = prevSummaries.map((summary) => {
+        const matchesConversationId =
+            Boolean(conversationId) && summary.conversation?._id === conversationId;
+        const matchesPartner =
+            Boolean(partnerSub) && summary.user?.sub === partnerSub;
+
+        if (!matchesConversationId && !matchesPartner) {
+            return summary;
+        }
+
+        const messagesList = Array.isArray(remainingMessages) ? remainingMessages : [];
+        let nextLastMessage = summary.lastMessage;
+
+        if (mode === 'deleteForMe') {
+            const visibleCandidates = messagesList.filter(
+                (msg) => !isMessageDeletedForMe(msg, accountSub)
+            );
+            const latestVisible = visibleCandidates.length > 0
+                ? visibleCandidates[visibleCandidates.length - 1]
+                : null;
+
+            if (latestVisible) {
+                nextLastMessage = toSanitizedSummaryLastMessage(latestVisible);
+            } else if (deletedMessage && summary.lastMessage?._id === deletedMessage._id) {
+                nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
+            } else if (deletedMessage && !summary.lastMessage?._id) {
+                nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
+            }
+        } else if (mode === 'deleteForEveryone') {
+            const latestInChat = messagesList.length > 0
+                ? messagesList[messagesList.length - 1]
+                : null;
+            const targetedLatest =
+                (messageId && summary.lastMessage?._id === messageId) ||
+                (messageId && latestInChat?._id === messageId);
+
+            if (targetedLatest && deletedMessage) {
+                nextLastMessage = toSanitizedSummaryLastMessage(deletedMessage);
+            }
+        }
+
+        if (nextLastMessage === summary.lastMessage) {
+            return summary;
+        }
+
+        changed = true;
+        // Preserve original conversation updatedAt and ordering; deletion is not a new message activity.
+        return {
+            ...summary,
+            lastMessage: nextLastMessage
+        };
+    });
+
+    return changed ? nextSummaries : prevSummaries;
 };

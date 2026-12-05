@@ -3,6 +3,7 @@ import {
     handleUnauthorized,
     isGoogleAuthEndpoint
 } from '../service/auth-session';
+import { getDeletedMessageLabel } from './message-deletion';
 
 export const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -175,9 +176,14 @@ export const getMessageAttachmentInfo = (message) => {
     };
 };
 
-export const formatConversationPreview = (message) => {
+export const formatConversationPreview = (message, currentUserSub) => {
     if (!message) {
         return '';
+    }
+
+    const deletedLabel = getDeletedMessageLabel(message, currentUserSub);
+    if (deletedLabel) {
+        return deletedLabel;
     }
 
     const isFileMessage =

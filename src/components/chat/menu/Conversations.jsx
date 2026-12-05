@@ -6,6 +6,7 @@ import { getUserConversations, getUsers } from "../../../service/api";
 import { AccountContext } from '../../../context/AccountProvider';
 import { tokens } from '../../../theme/theme';
 import {
+    reconcileConversationAfterMessageDeletion,
     sortConversationSummaries,
     updateConversationUnreadCount,
     upsertConversationSummary
@@ -67,13 +68,14 @@ const Conversations = ({ text }) => {
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const { account, person, socket, lastSentMessage, readSyncEvent } = useContext(AccountContext);
+    const { account, person, socket, lastSentMessage, readSyncEvent, messageDeletionEvent } = useContext(AccountContext);
 
     const usersRef = useRef([]);
     const chatSummariesRef = useRef([]);
     const personRef = useRef(person);
     const lastHandledSentRef = useRef(null);
     const lastHandledReadSyncRef = useRef(null);
+    const lastHandledDeletionRef = useRef(null);
     const pendingRollbackRef = useRef(new Map());
 
     useEffect(() => {
@@ -263,6 +265,20 @@ const Conversations = ({ text }) => {
         lastHandledSentRef.current = lastSentMessage;
         handleConversationMessage(lastSentMessage);
     }, [lastSentMessage, handleConversationMessage]);
+
+    useEffect(() => {
+        if (!messageDeletionEvent || lastHandledDeletionRef.current === messageDeletionEvent || !account?.sub) {
+            return;
+        }
+
+        lastHandledDeletionRef.current = messageDeletionEvent;
+        setChatSummaries((prev) =>
+            reconcileConversationAfterMessageDeletion(prev, {
+                ...messageDeletionEvent,
+                accountSub: account.sub
+            })
+        );
+    }, [messageDeletionEvent, account?.sub]);
 
     const normalizedSearch = text.trim().toLowerCase();
     const matchesSearch = (user) => !normalizedSearch || user?.name?.toLowerCase().includes(normalizedSearch);

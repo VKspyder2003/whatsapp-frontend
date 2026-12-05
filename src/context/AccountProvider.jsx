@@ -44,6 +44,7 @@ const AccountProvider = ({ children }) => {
     const [readConversationId, setReadConversationId] = useState(null);
     const [lastSentMessage, setLastSentMessage] = useState(null);
     const [readSyncEvent, setReadSyncEvent] = useState(null);
+    const [messageDeletionEvent, setMessageDeletionEvent] = useState(null);
 
     const socket = useRef();
     const accountRef = useRef(null);
@@ -64,6 +65,7 @@ const AccountProvider = ({ children }) => {
         setActiveUsers([]);
         setLastSentMessage(null);
         setReadSyncEvent(null);
+        setMessageDeletionEvent(null);
         setReadConversationId(null);
 
         const socketInstance = socket.current;
@@ -211,6 +213,7 @@ const AccountProvider = ({ children }) => {
             setActiveUsers([]);
             setLastSentMessage(null);
             setReadSyncEvent(null);
+            setMessageDeletionEvent(null);
             setReadConversationId(null);
         }
 
@@ -261,7 +264,9 @@ const AccountProvider = ({ children }) => {
             lastSentMessage,
             setLastSentMessage,
             readSyncEvent,
-            setReadSyncEvent
+            setReadSyncEvent,
+            messageDeletionEvent,
+            setMessageDeletionEvent
         }}>
             {children}
         </AccountContext.Provider>
