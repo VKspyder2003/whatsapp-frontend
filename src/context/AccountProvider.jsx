@@ -75,6 +75,7 @@ const AccountProvider = ({ children }) => {
     const [readSyncEvent, setReadSyncEvent] = useState(null);
     const [messageDeletionEvent, setMessageDeletionEvent] = useState(null);
     const [chatClearedEvent, setChatClearedEvent] = useState(null);
+    const [conversationDeletedEvent, setConversationDeletedEvent] = useState(null);
 
     const socket = useRef();
     const accountRef = useRef(null);
@@ -113,6 +114,7 @@ const AccountProvider = ({ children }) => {
         setReadSyncEvent(null);
         setMessageDeletionEvent(null);
         setChatClearedEvent(null);
+        setConversationDeletedEvent(null);
         setReadConversationId(null);
 
         const socketInstance = socket.current;
@@ -150,6 +152,7 @@ const AccountProvider = ({ children }) => {
             setReadSyncEvent(null);
             setMessageDeletionEvent(null);
             setChatClearedEvent(null);
+            setConversationDeletedEvent(null);
             setReadConversationId(null);
         }
 
@@ -466,7 +469,9 @@ const AccountProvider = ({ children }) => {
             messageDeletionEvent,
             setMessageDeletionEvent,
             chatClearedEvent,
-            setChatClearedEvent
+            setChatClearedEvent,
+            conversationDeletedEvent,
+            setConversationDeletedEvent
         }}>
             {children}
         </AccountContext.Provider>

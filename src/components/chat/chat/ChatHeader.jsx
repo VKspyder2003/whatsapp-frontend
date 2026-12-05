@@ -196,7 +196,7 @@ const DangerMenuOption = styled(MenuItem)(() => ({
 const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, setIsIncognito }) => {
     const url = getProfilePictureUrl(person, defaultProfilePicture);
 
-    const { activeUsers, socket, account, setPerson, setChatClearedEvent } = useContext(AccountContext);
+    const { activeUsers, socket, account, setPerson, setChatClearedEvent, setConversationDeletedEvent } = useContext(AccountContext);
 
     const [open, setOpen] = useState(null);
     const [isModalOpen, setModalOpen] = useState(false);
@@ -274,6 +274,19 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
 
         try {
             const result = await clearConversation(targetConversationId);
+            if (result?.conversationDeleted) {
+                setMessages([]);
+                setConversationDeletedEvent?.({
+                    conversationId: result?.conversationId || targetConversationId,
+                    partnerSub: person.sub,
+                    reason: 'mutual-clear',
+                    token: `conv-del-${targetConversationId}-${Date.now()}-${Math.random()}`
+                });
+                setPerson?.({});
+                toast('Chats Cleared Successfully');
+                return;
+            }
+
             const confirmedClearedAt = result?.clearedAt || optimisticClearedAt;
 
             setChatClearedEvent?.({

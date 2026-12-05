@@ -41,7 +41,7 @@ const ReadSyncBanner = styled(Box)`
 `;
 
 const ChatBox = () => {
-    const { person, account, socket, setReadConversationId, setReadSyncEvent } = useContext(AccountContext);
+    const { person, setPerson, account, socket, setReadConversationId, setReadSyncEvent } = useContext(AccountContext);
 
     const [conversation, setConversation] = useState(null);
     const [messages, setMessages] = useState([]);
@@ -78,6 +78,26 @@ const ChatBox = () => {
             socketInstance.off('incognitoUpdated', handleIncognitoUpdate);
         };
     }, [account?.sub, person?.sub, socket]);
+
+    useEffect(() => {
+        const socketInstance = socket?.current;
+        if (!socketInstance || !conversation?._id) return;
+
+        const handleConversationDeleted = (event) => {
+            if (!event?.conversationId || event.conversationId !== conversation._id) {
+                return;
+            }
+            setMessages([]);
+            setConversation(null);
+            setReadConversationId?.(null);
+            setPerson?.({});
+        };
+
+        socketInstance.on('conversationDeleted', handleConversationDeleted);
+        return () => {
+            socketInstance.off('conversationDeleted', handleConversationDeleted);
+        };
+    }, [conversation?._id, socket, setPerson, setReadConversationId]);
 
     useEffect(() => {
         let isMounted = true;

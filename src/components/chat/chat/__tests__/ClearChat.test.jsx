@@ -129,6 +129,7 @@ const renderWorkspace = ({
         const [readSyncEvent, setReadSyncEvent] = useState(null);
         const [messageDeletionEvent, setMessageDeletionEvent] = useState(null);
         const [chatClearedEvent, setChatClearedEvent] = useState(null);
+        const [conversationDeletedEvent, setConversationDeletedEvent] = useState(null);
         const [updateMessage, setUpdateMessage] = useState(false);
 
         const hasActiveChat = Boolean(person && Object.keys(person).length);
@@ -150,6 +151,8 @@ const renderWorkspace = ({
                 setMessageDeletionEvent,
                 chatClearedEvent,
                 setChatClearedEvent,
+                conversationDeletedEvent,
+                setConversationDeletedEvent,
                 updateMessage,
                 setUpdateMessage
             }}>
@@ -418,5 +421,114 @@ describe('Part A Frontend: Per-User Clear Chat History', () => {
         await within(sidebar3).findByText('Your chats');
         expect(within(sidebar3).getByText('Fresh hello after reload')).toBeInTheDocument();
         expect(within(sidebar3).queryByText('Start new chat')).not.toBeInTheDocument();
+    });
+
+    test('mutual Clear Chat triggers conversationDeleted for both participants, closes active chats to EmptyChat, moves contacts to Start New Chat, and creates a fresh conversation ID on re-select', async () => {
+        // 1. Account B clears second (achieving mutual clear): API responds conversationDeleted: true
+        clearConversation.mockResolvedValue({
+            success: true,
+            conversationId: 'conv-ab',
+            userSub: 'user-1',
+            clearedAt: new Date(2026, 11, 5, 11, 30, 0).toISOString(),
+            conversationDeleted: true
+        });
+
+        const aliceWorkspace = renderWorkspace();
+        const sidebarA = screen.getByTestId('sidebar');
+        const chatBoxA = screen.getByTestId('chat-box');
+
+        await within(sidebarA).findByText('How are you');
+        await within(chatBoxA).findByText('How are you');
+
+        // Confirm mutual Clear Chat -> removes from Your chats, closes chat to EmptyChat, moves Bob to Start new chat
+        fireEvent.click(within(chatBoxA).getByRole('button', { name: 'More Options' }));
+        fireEvent.click(await screen.findByText('Clear Chat'));
+        fireEvent.click(await screen.findByRole('button', { name: 'Clear Chat' }));
+
+        await waitFor(() => {
+            expect(within(sidebarA).queryByText('Your chats')).not.toBeInTheDocument();
+            expect(within(sidebarA).getByText('Start new chat')).toBeInTheDocument();
+            expect(within(chatBoxA).getByText(/Select a conversation from the sidebar or start a new chat/i)).toBeInTheDocument();
+        });
+        expect(within(sidebarA).queryByText('How are you')).not.toBeInTheDocument();
+        expect(within(sidebarA).queryByText('No messages yet')).not.toBeInTheDocument();
+        expect(within(sidebarA).getAllByText('Bob')).toHaveLength(1);
+
+        // Selecting Bob again creates a fresh conversation ID and starts empty
+        getConversation.mockResolvedValueOnce({
+            _id: 'conv-ab-fresh-2',
+            members: ['user-1', 'user-2'],
+            historyGeneration: 0
+        });
+        getMessages.mockResolvedValueOnce([]);
+        const freshMsg = {
+            _id: 'msg-fresh-1',
+            conversationId: 'conv-ab-fresh-2',
+            senderId: 'user-1',
+            receiverId: 'user-2',
+            type: 'text',
+            text: 'Brand new conversation!',
+            createdAt: postClearMsgTime
+        };
+        newMessage.mockResolvedValueOnce({ data: freshMsg });
+
+        fireEvent.click(within(sidebarA).getByText('Bob'));
+        await waitFor(() => {
+            expect(setConversation).toHaveBeenCalledWith({ senderId: 'user-1', receiverId: 'user-2' });
+            expect(getMessages).toHaveBeenCalledWith('conv-ab-fresh-2');
+        });
+
+        const inputA = await within(chatBoxA).findByLabelText('type a message');
+        fireEvent.change(inputA, { target: { value: 'Brand new conversation!' } });
+        fireEvent.keyDown(inputA, { key: 'Enter', keyCode: 13, which: 13 });
+
+        await within(sidebarA).findByText('Brand new conversation!');
+        expect(newMessage).toHaveBeenCalledWith(expect.objectContaining({
+            conversationId: 'conv-ab-fresh-2',
+            text: 'Brand new conversation!'
+        }));
+        expect(within(sidebarA).getAllByText('Bob')).toHaveLength(1);
+
+        aliceWorkspace.unmount();
+
+        // 2. Receiving socket conversationDeleted event on the other participant's tab closes their active chat & moves contact idempotently
+        getConversation.mockResolvedValue({
+            _id: 'conv-ab',
+            members: ['user-1', 'user-2'],
+            message: 'How are you',
+            updatedAt: msgTime
+        });
+        getMessages.mockResolvedValue([
+            {
+                _id: 'msg-old-1',
+                conversationId: 'conv-ab',
+                senderId: 'user-2',
+                receiverId: 'user-1',
+                type: 'text',
+                text: 'How are you',
+                createdAt: msgTime
+            }
+        ]);
+
+        const { trigger } = renderWorkspace();
+        const sidebarB = screen.getByTestId('sidebar');
+        const chatBoxB = screen.getByTestId('chat-box');
+
+        await within(sidebarB).findByText('How are you');
+        await within(chatBoxB).findByText('How are you');
+
+        // Emit duplicate conversationDeleted events to verify idempotence
+        act(() => {
+            trigger('conversationDeleted', { conversationId: 'conv-ab', reason: 'mutual-clear' });
+            trigger('conversationDeleted', { conversationId: 'conv-ab', reason: 'mutual-clear' });
+        });
+
+        await waitFor(() => {
+            expect(within(chatBoxB).getByText(/Select a conversation from the sidebar or start a new chat/i)).toBeInTheDocument();
+        });
+        expect(within(sidebarB).queryByText('Your chats')).not.toBeInTheDocument();
+        expect(within(sidebarB).getByText('Start new chat')).toBeInTheDocument();
+        expect(within(sidebarB).queryByText('How are you')).not.toBeInTheDocument();
+        expect(within(sidebarB).getAllByText('Bob')).toHaveLength(1);
     });
 });

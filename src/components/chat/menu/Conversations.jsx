@@ -7,6 +7,7 @@ import { AccountContext } from '../../../context/AccountProvider';
 import { tokens } from '../../../theme/theme';
 import {
     reconcileConversationAfterChatCleared,
+    reconcileConversationAfterDeleted,
     reconcileConversationAfterMessageDeletion,
     sortConversationSummaries,
     updateConversationUnreadCount,
@@ -69,7 +70,17 @@ const Conversations = ({ text }) => {
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const { account, person, socket, lastSentMessage, readSyncEvent, messageDeletionEvent, chatClearedEvent } = useContext(AccountContext);
+    const {
+        account,
+        person,
+        setPerson,
+        socket,
+        lastSentMessage,
+        readSyncEvent,
+        messageDeletionEvent,
+        chatClearedEvent,
+        conversationDeletedEvent
+    } = useContext(AccountContext);
 
     const usersRef = useRef([]);
     const chatSummariesRef = useRef([]);
@@ -78,6 +89,7 @@ const Conversations = ({ text }) => {
     const lastHandledReadSyncRef = useRef(null);
     const lastHandledDeletionRef = useRef(null);
     const lastHandledChatClearedRef = useRef(null);
+    const lastHandledConversationDeletedRef = useRef(null);
     const pendingRollbackRef = useRef(new Map());
     const pendingClearRollbackRef = useRef(new Map());
 
@@ -295,6 +307,37 @@ const Conversations = ({ text }) => {
         );
     }, [account?.sub]);
 
+    const handleConversationDeletedRemoval = useCallback((convId) => {
+        if (!convId) {
+            return;
+        }
+
+        const matchedSummary = chatSummariesRef.current.find(
+            (summary) => summary?.conversation?._id === convId
+        );
+        if (matchedSummary?.user?.sub) {
+            pendingClearRollbackRef.current.delete(convId);
+            pendingClearRollbackRef.current.delete(matchedSummary.user.sub);
+            pendingRollbackRef.current.delete(matchedSummary.user.sub);
+            if (personRef.current?.sub && personRef.current.sub === matchedSummary.user.sub) {
+                setPerson?.({});
+            }
+        } else {
+            pendingClearRollbackRef.current.delete(convId);
+        }
+
+        setChatSummaries((prev) =>
+            reconcileConversationAfterDeleted(prev, { conversationId: convId })
+        );
+    }, [setPerson]);
+
+    const handleSocketConversationDeleted = useCallback((deletedEvent) => {
+        if (!deletedEvent?.conversationId || !account?.sub) {
+            return;
+        }
+        handleConversationDeletedRemoval(deletedEvent.conversationId);
+    }, [account?.sub, handleConversationDeletedRemoval]);
+
     useEffect(() => {
         const socketInstance = socket?.current;
         if (!socketInstance || !account?.sub) return;
@@ -302,13 +345,24 @@ const Conversations = ({ text }) => {
         socketInstance.on('getMessage', handleConversationMessage);
         socketInstance.on('messageDeleted', handleSocketMessageDeleted);
         socketInstance.on('chatCleared', handleSocketChatCleared);
+        socketInstance.on('conversationDeleted', handleSocketConversationDeleted);
 
         return () => {
             socketInstance.off('getMessage', handleConversationMessage);
             socketInstance.off('messageDeleted', handleSocketMessageDeleted);
             socketInstance.off('chatCleared', handleSocketChatCleared);
+            socketInstance.off('conversationDeleted', handleSocketConversationDeleted);
         };
-    }, [account?.sub, socket, handleConversationMessage, handleSocketMessageDeleted, handleSocketChatCleared]);
+    }, [account?.sub, socket, handleConversationMessage, handleSocketMessageDeleted, handleSocketChatCleared, handleSocketConversationDeleted]);
+
+    useEffect(() => {
+        if (!conversationDeletedEvent || lastHandledConversationDeletedRef.current === conversationDeletedEvent || !account?.sub) {
+            return;
+        }
+
+        lastHandledConversationDeletedRef.current = conversationDeletedEvent;
+        handleConversationDeletedRemoval(conversationDeletedEvent.conversationId);
+    }, [conversationDeletedEvent, account?.sub, handleConversationDeletedRemoval]);
 
     useEffect(() => {
         if (!chatClearedEvent || lastHandledChatClearedRef.current === chatClearedEvent || !account?.sub) {

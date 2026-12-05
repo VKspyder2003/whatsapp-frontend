@@ -305,6 +305,17 @@ export const reconcileConversationAfterMessageDeletion = (
     return changed ? nextSummaries : prevSummaries;
 };
 
+export const reconcileConversationAfterDeleted = (prevSummaries = [], { conversationId = null } = {}) => {
+    if (!conversationId || !Array.isArray(prevSummaries) || prevSummaries.length === 0) {
+        return prevSummaries;
+    }
+
+    const filtered = prevSummaries.filter(
+        (summary) => summary?.conversation?._id !== conversationId
+    );
+    return filtered.length === prevSummaries.length ? prevSummaries : filtered;
+};
+
 export const reconcileConversationAfterChatCleared = (
     prevSummaries = [],
     {
