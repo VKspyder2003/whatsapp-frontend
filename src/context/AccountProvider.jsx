@@ -143,7 +143,7 @@ const AccountProvider = ({ children }) => {
         setAuthTokenState(normalizedToken);
         setAccountState(safeUser);
 
-        if (previousSub && previousSub !== normalizedSub) {
+        if (!previousSub || previousSub !== normalizedSub) {
             setPerson({});
             setActiveUsers([]);
             setLastSentMessage(null);
