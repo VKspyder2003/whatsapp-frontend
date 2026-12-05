@@ -1,15 +1,25 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
+import { logoutSession, refreshSession } from '../service/api';
 import {
     clearAuthToken,
     handleUnauthorized,
+    parseTokenExpiryMs,
+    performSingleFlightRefresh,
     retireLegacyPersistedAccount,
     setAuthToken as storeMemoryAuthToken,
+    setRefreshHandler,
     setUnauthorizedHandler
 } from '../service/auth-session';
 
 export const AccountContext = createContext(null);
+
+const AUTH_SYNC_CHANNEL_NAME = 'whatsapp-clone-auth-sync';
+const REFRESH_LEAD_TIME_MS = 2 * 60 * 1000;
+const MIN_PROACTIVE_REFRESH_DELAY_MS = 1000;
+const FALLBACK_ACCESS_LIFETIME_MS = 30 * 60 * 1000;
+const MAX_TIMEOUT_DELAY_MS = 2147483647;
 
 const isSocketAuthError = (error) => {
     const code = error?.data?.code;
@@ -33,10 +43,29 @@ const toSafeSocketUser = (user) => {
     return safeProfile;
 };
 
+const computeRefreshDelayMs = (token, explicitExpiresAt) => {
+    const expMs = parseTokenExpiryMs(token, explicitExpiresAt);
+    const remainingMs = expMs ? expMs - Date.now() : FALLBACK_ACCESS_LIFETIME_MS;
+
+    if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+        return MIN_PROACTIVE_REFRESH_DELAY_MS;
+    }
+
+    if (remainingMs <= REFRESH_LEAD_TIME_MS) {
+        return Math.min(
+            MAX_TIMEOUT_DELAY_MS,
+            Math.max(MIN_PROACTIVE_REFRESH_DELAY_MS, Math.floor(remainingMs / 2))
+        );
+    }
+
+    return Math.min(MAX_TIMEOUT_DELAY_MS, remainingMs - REFRESH_LEAD_TIME_MS);
+};
+
 const AccountProvider = ({ children }) => {
-    // Stage 0B: both account profile and JWT live strictly in React/application memory.
+    // Access JWT and account profile live strictly in React/application memory (never localStorage/sessionStorage).
     const [account, setAccountState] = useState(null);
     const [authToken, setAuthTokenState] = useState(null);
+    const [isAuthBootstrapping, setIsAuthBootstrapping] = useState(true);
     const [person, setPerson] = useState({});
     const [activeUsers, setActiveUsers] = useState([]);
     const [newMessageFlag, setNewMessageFlag] = useState(false);
@@ -45,13 +74,30 @@ const AccountProvider = ({ children }) => {
     const [lastSentMessage, setLastSentMessage] = useState(null);
     const [readSyncEvent, setReadSyncEvent] = useState(null);
     const [messageDeletionEvent, setMessageDeletionEvent] = useState(null);
+    const [chatClearedEvent, setChatClearedEvent] = useState(null);
 
     const socket = useRef();
     const accountRef = useRef(null);
     const authTokenRef = useRef(null);
     const connectedTokenRef = useRef(null);
+    const refreshTimerRef = useRef(null);
+    const sessionTerminatedRef = useRef(false);
+    const broadcastChannelRef = useRef(null);
+    const isMountedRef = useRef(true);
 
-    const resetSessionState = useCallback(() => {
+    const clearRefreshTimer = useCallback(() => {
+        if (refreshTimerRef.current) {
+            clearTimeout(refreshTimerRef.current);
+            refreshTimerRef.current = null;
+        }
+    }, []);
+
+    const resetSessionState = useCallback(({ markTerminated = true } = {}) => {
+        clearRefreshTimer();
+        if (markTerminated) {
+            sessionTerminatedRef.current = true;
+        }
+
         clearAuthToken();
         retireLegacyPersistedAccount();
 
@@ -66,6 +112,7 @@ const AccountProvider = ({ children }) => {
         setLastSentMessage(null);
         setReadSyncEvent(null);
         setMessageDeletionEvent(null);
+        setChatClearedEvent(null);
         setReadConversationId(null);
 
         const socketInstance = socket.current;
@@ -73,18 +120,166 @@ const AccountProvider = ({ children }) => {
             socketInstance.auth = {};
             socketInstance.disconnect();
         }
-    }, []);
+    }, [clearRefreshTimer]);
+
+    const applyAuthenticatedSession = useCallback(({ token, user, expiresAt }, scheduleRefreshFn) => {
+        const normalizedToken = typeof token === 'string' ? token.trim() : '';
+        const normalizedSub = typeof user?.sub === 'string' ? user.sub.trim() : '';
+
+        if (!normalizedToken || !normalizedSub) {
+            resetSessionState({ markTerminated: true });
+            return false;
+        }
+
+        const previousSub = accountRef.current?.sub;
+        const safeUser = toSafeSocketUser({ ...user, sub: normalizedSub });
+
+        sessionTerminatedRef.current = false;
+        retireLegacyPersistedAccount();
+        storeMemoryAuthToken(normalizedToken);
+        authTokenRef.current = normalizedToken;
+        accountRef.current = safeUser;
+
+        setAuthTokenState(normalizedToken);
+        setAccountState(safeUser);
+
+        if (previousSub && previousSub !== normalizedSub) {
+            setPerson({});
+            setActiveUsers([]);
+            setLastSentMessage(null);
+            setReadSyncEvent(null);
+            setMessageDeletionEvent(null);
+            setChatClearedEvent(null);
+            setReadConversationId(null);
+        }
+
+        if (typeof scheduleRefreshFn === 'function') {
+            scheduleRefreshFn({ token: normalizedToken, expiresAt });
+        }
+
+        return true;
+    }, [resetSessionState]);
+
+    const refreshAccessToken = useCallback(async () => {
+        if (sessionTerminatedRef.current || !isMountedRef.current) {
+            return null;
+        }
+
+        try {
+            const authData = await refreshSession();
+            if (!isMountedRef.current || sessionTerminatedRef.current) {
+                return null;
+            }
+
+            if (!authData?.token || !authData?.user?.sub) {
+                resetSessionState({ markTerminated: true });
+                return null;
+            }
+
+            const scheduleNext = ({ token: nextToken, expiresAt: nextExpiresAt }) => {
+                clearRefreshTimer();
+                const delayMs = computeRefreshDelayMs(nextToken, nextExpiresAt);
+                refreshTimerRef.current = setTimeout(() => {
+                    refreshTimerRef.current = null;
+                    if (!sessionTerminatedRef.current && isMountedRef.current) {
+                        performSingleFlightRefresh();
+                    }
+                }, delayMs);
+            };
+
+            applyAuthenticatedSession(
+                {
+                    token: authData.token,
+                    user: authData.user,
+                    expiresAt: authData.expiresAt
+                },
+                scheduleNext
+            );
+
+            return authData;
+        } catch (error) {
+            if (!isMountedRef.current) {
+                return null;
+            }
+
+            const status = error?.status;
+            // Never enter a refresh retry loop on invalid, expired, or revoked refresh sessions.
+            if (status === 401 || status === 403 || !status) {
+                resetSessionState({ markTerminated: true });
+            }
+            return null;
+        }
+    }, [applyAuthenticatedSession, clearRefreshTimer, resetSessionState]);
+
+    const scheduleProactiveRefresh = useCallback(({ token, expiresAt }) => {
+        clearRefreshTimer();
+        if (!token || sessionTerminatedRef.current || !isMountedRef.current) {
+            return;
+        }
+
+        const delayMs = computeRefreshDelayMs(token, expiresAt);
+        refreshTimerRef.current = setTimeout(() => {
+            refreshTimerRef.current = null;
+            if (!sessionTerminatedRef.current && isMountedRef.current) {
+                performSingleFlightRefresh();
+            }
+        }, delayMs);
+    }, [clearRefreshTimer]);
+
+    const setAuthSession = useCallback(({ token, user, expiresAt }) => {
+        return applyAuthenticatedSession({ token, user, expiresAt }, scheduleProactiveRefresh);
+    }, [applyAuthenticatedSession, scheduleProactiveRefresh]);
 
     useEffect(() => {
+        isMountedRef.current = true;
         retireLegacyPersistedAccount();
         clearAuthToken();
-    }, []);
+        sessionTerminatedRef.current = false;
 
-    useEffect(() => {
-        return setUnauthorizedHandler(() => {
-            resetSessionState();
+        const unregisterUnauthorized = setUnauthorizedHandler(() => {
+            resetSessionState({ markTerminated: true });
         });
-    }, [resetSessionState]);
+        const unregisterRefresh = setRefreshHandler(() => refreshAccessToken());
+
+        if (typeof BroadcastChannel === 'function') {
+            try {
+                const channel = new BroadcastChannel(AUTH_SYNC_CHANNEL_NAME);
+                channel.onmessage = (event) => {
+                    if (event?.data?.type === 'LOGOUT') {
+                        resetSessionState({ markTerminated: true });
+                    }
+                };
+                broadcastChannelRef.current = channel;
+            } catch (_error) {
+                broadcastChannelRef.current = null;
+            }
+        }
+
+        let cancelled = false;
+        const bootstrapSession = async () => {
+            try {
+                await performSingleFlightRefresh();
+            } finally {
+                if (!cancelled && isMountedRef.current) {
+                    setIsAuthBootstrapping(false);
+                }
+            }
+        };
+
+        bootstrapSession();
+
+        return () => {
+            cancelled = true;
+            isMountedRef.current = false;
+            clearRefreshTimer();
+            unregisterRefresh();
+            unregisterUnauthorized();
+            if (broadcastChannelRef.current) {
+                broadcastChannelRef.current.close();
+                broadcastChannelRef.current = null;
+            }
+        };
+    }, [clearRefreshTimer, refreshAccessToken, resetSessionState]);
 
     useEffect(() => {
         accountRef.current = account;
@@ -121,10 +316,22 @@ const AccountProvider = ({ children }) => {
             connectedTokenRef.current = null;
         };
 
+        const recoverSocketAuthOrLogout = async () => {
+            if (sessionTerminatedRef.current) {
+                handleUnauthorized();
+                return;
+            }
+
+            const refreshed = await performSingleFlightRefresh();
+            if (!refreshed?.token) {
+                handleUnauthorized();
+            }
+        };
+
         const handleConnectError = (error) => {
             console.error('Socket connection error:', error?.message || 'Unable to connect.');
             if (isSocketAuthError(error)) {
-                handleUnauthorized();
+                recoverSocketAuthOrLogout();
             }
         };
 
@@ -137,7 +344,7 @@ const AccountProvider = ({ children }) => {
         };
 
         const handleAuthExpired = () => {
-            handleUnauthorized();
+            recoverSocketAuthOrLogout();
         };
 
         socketInstance.on('connect', handleConnect);
@@ -194,52 +401,36 @@ const AccountProvider = ({ children }) => {
         socketInstance.disconnect();
     }, [account, authToken]);
 
-    const setAuthSession = useCallback(({ token, user }) => {
-        const normalizedToken = typeof token === 'string' ? token.trim() : '';
-        const normalizedSub = typeof user?.sub === 'string' ? user.sub.trim() : '';
-
-        if (!normalizedToken || !normalizedSub) {
-            resetSessionState();
-            return false;
+    const logout = useCallback(async () => {
+        clearRefreshTimer();
+        sessionTerminatedRef.current = true;
+        try {
+            broadcastChannelRef.current?.postMessage({ type: 'LOGOUT' });
+        } catch (_error) {
+            // Ignore broadcast errors.
         }
 
-        const previousSub = accountRef.current?.sub;
-        const safeUser = toSafeSocketUser({ ...user, sub: normalizedSub });
-
-        retireLegacyPersistedAccount();
-        storeMemoryAuthToken(normalizedToken);
-        authTokenRef.current = normalizedToken;
-        accountRef.current = safeUser;
-
-        setAuthTokenState(normalizedToken);
-        setAccountState(safeUser);
-
-        if (previousSub && previousSub !== normalizedSub) {
-            setPerson({});
-            setActiveUsers([]);
-            setLastSentMessage(null);
-            setReadSyncEvent(null);
-            setMessageDeletionEvent(null);
-            setReadConversationId(null);
+        try {
+            if (typeof logoutSession === 'function') {
+                await logoutSession();
+            }
+        } catch (error) {
+            console.error('Logout request failed:', error?.message || error);
+        } finally {
+            resetSessionState({ markTerminated: true });
         }
-
-        return true;
-    }, [resetSessionState]);
-
-    const logout = useCallback(() => {
-        resetSessionState();
-    }, [resetSessionState]);
+    }, [clearRefreshTimer, resetSessionState]);
 
     const setAccount = useCallback((accountData) => {
         if (!accountData) {
-            resetSessionState();
+            resetSessionState({ markTerminated: true });
             return;
         }
 
         const activeToken = authTokenRef.current;
         const currentSub = accountRef.current?.sub;
         if (!activeToken || !accountData.sub || (currentSub && accountData.sub !== currentSub)) {
-            resetSessionState();
+            resetSessionState({ markTerminated: true });
             return;
         }
 
@@ -252,6 +443,7 @@ const AccountProvider = ({ children }) => {
         <AccountContext.Provider value={{
             account,
             authToken,
+            isAuthBootstrapping,
             isAuthenticated: Boolean(account?.sub && authToken),
             setAccount,
             setAuthSession,
@@ -272,7 +464,9 @@ const AccountProvider = ({ children }) => {
             readSyncEvent,
             setReadSyncEvent,
             messageDeletionEvent,
-            setMessageDeletionEvent
+            setMessageDeletionEvent,
+            chatClearedEvent,
+            setChatClearedEvent
         }}>
             {children}
         </AccountContext.Provider>

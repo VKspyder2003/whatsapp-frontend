@@ -6,6 +6,7 @@ import { tokens } from '../theme/theme';
 
 import LoginDialog from './account/LoginDialog';
 import ChatDialog from './chat/ChatDialog';
+import Loader from './Loader/Loader';
 
 const Container = styled(Box)`
   position: relative;
@@ -35,13 +36,37 @@ const TopAccent = styled(Box, {
 }));
 
 const Messenger = () => {
-    const { account, authToken } = useContext(AccountContext);
+    const { account, authToken, isAuthBootstrapping } = useContext(AccountContext);
     const isAuthenticated = Boolean(account?.sub && authToken);
 
     return (
         <Container>
             <TopAccent isLoggedIn={isAuthenticated} />
-            {isAuthenticated ? <ChatDialog /> : <LoginDialog />}
+            {isAuthBootstrapping ? (
+                <Box
+                    role="status"
+                    aria-label="Restoring session"
+                    sx={{
+                        position: 'relative',
+                        zIndex: 1,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        width: 'min(420px, calc(100vw - 32px))',
+                        minHeight: '220px',
+                        borderRadius: tokens.radii.lg,
+                        backgroundColor: tokens.colors.surface,
+                        border: `1px solid ${tokens.colors.border}`,
+                        boxShadow: tokens.shadows.shell
+                    }}
+                >
+                    <Loader fill message="Restoring your session..." />
+                </Box>
+            ) : isAuthenticated ? (
+                <ChatDialog />
+            ) : (
+                <LoginDialog />
+            )}
         </Container>
     );
 };

@@ -6,6 +6,7 @@ import { getUserConversations, getUsers } from "../../../service/api";
 import { AccountContext } from '../../../context/AccountProvider';
 import { tokens } from '../../../theme/theme';
 import {
+    reconcileConversationAfterChatCleared,
     reconcileConversationAfterMessageDeletion,
     sortConversationSummaries,
     updateConversationUnreadCount,
@@ -68,7 +69,7 @@ const Conversations = ({ text }) => {
     const [error, setError] = useState(null);
     const [loading, setLoading] = useState(true);
 
-    const { account, person, socket, lastSentMessage, readSyncEvent, messageDeletionEvent } = useContext(AccountContext);
+    const { account, person, socket, lastSentMessage, readSyncEvent, messageDeletionEvent, chatClearedEvent } = useContext(AccountContext);
 
     const usersRef = useRef([]);
     const chatSummariesRef = useRef([]);
@@ -76,7 +77,9 @@ const Conversations = ({ text }) => {
     const lastHandledSentRef = useRef(null);
     const lastHandledReadSyncRef = useRef(null);
     const lastHandledDeletionRef = useRef(null);
+    const lastHandledChatClearedRef = useRef(null);
     const pendingRollbackRef = useRef(new Map());
+    const pendingClearRollbackRef = useRef(new Map());
 
     useEffect(() => {
         usersRef.current = users;
@@ -272,18 +275,92 @@ const Conversations = ({ text }) => {
         );
     }, [account?.sub]);
 
+    const handleSocketChatCleared = useCallback((clearEvent) => {
+        if (!clearEvent || !account?.sub || clearEvent.userSub !== account.sub) {
+            return;
+        }
+
+        const key = clearEvent.conversationId || clearEvent.partnerSub;
+        if (key) {
+            pendingClearRollbackRef.current.delete(key);
+        }
+
+        setChatSummaries((prev) =>
+            reconcileConversationAfterChatCleared(prev, {
+                conversationId: clearEvent.conversationId || null,
+                partnerSub: clearEvent.partnerSub || null,
+                clearedAt: clearEvent.clearedAt || null,
+                accountSub: account.sub
+            })
+        );
+    }, [account?.sub]);
+
     useEffect(() => {
         const socketInstance = socket?.current;
         if (!socketInstance || !account?.sub) return;
 
         socketInstance.on('getMessage', handleConversationMessage);
         socketInstance.on('messageDeleted', handleSocketMessageDeleted);
+        socketInstance.on('chatCleared', handleSocketChatCleared);
 
         return () => {
             socketInstance.off('getMessage', handleConversationMessage);
             socketInstance.off('messageDeleted', handleSocketMessageDeleted);
+            socketInstance.off('chatCleared', handleSocketChatCleared);
         };
-    }, [account?.sub, socket, handleConversationMessage, handleSocketMessageDeleted]);
+    }, [account?.sub, socket, handleConversationMessage, handleSocketMessageDeleted, handleSocketChatCleared]);
+
+    useEffect(() => {
+        if (!chatClearedEvent || lastHandledChatClearedRef.current === chatClearedEvent || !account?.sub) {
+            return;
+        }
+
+        lastHandledChatClearedRef.current = chatClearedEvent;
+        const rollbackKey = chatClearedEvent.conversationId || chatClearedEvent.partnerSub;
+
+        if (chatClearedEvent.isRollback) {
+            const rollbackSummary = rollbackKey ? pendingClearRollbackRef.current.get(rollbackKey) || null : null;
+            if (rollbackKey) {
+                pendingClearRollbackRef.current.delete(rollbackKey);
+            }
+            if (rollbackSummary) {
+                setChatSummaries((prev) =>
+                    reconcileConversationAfterChatCleared(prev, {
+                        conversationId: chatClearedEvent.conversationId || null,
+                        partnerSub: chatClearedEvent.partnerSub || null,
+                        isRollback: true,
+                        rollbackSummary,
+                        accountSub: account.sub
+                    })
+                );
+            }
+            return;
+        }
+
+        if (chatClearedEvent.confirmed) {
+            if (rollbackKey) {
+                pendingClearRollbackRef.current.delete(rollbackKey);
+            }
+        } else if (rollbackKey && !pendingClearRollbackRef.current.has(rollbackKey)) {
+            const snapshot = chatSummariesRef.current.find(
+                (summary) =>
+                    (chatClearedEvent.conversationId && summary.conversation?._id === chatClearedEvent.conversationId) ||
+                    (chatClearedEvent.partnerSub && summary.user?.sub === chatClearedEvent.partnerSub)
+            );
+            if (snapshot) {
+                pendingClearRollbackRef.current.set(rollbackKey, snapshot);
+            }
+        }
+
+        setChatSummaries((prev) =>
+            reconcileConversationAfterChatCleared(prev, {
+                conversationId: chatClearedEvent.conversationId || null,
+                partnerSub: chatClearedEvent.partnerSub || null,
+                clearedAt: chatClearedEvent.clearedAt || null,
+                accountSub: account.sub
+            })
+        );
+    }, [chatClearedEvent, account?.sub]);
 
     useEffect(() => {
         if (!lastSentMessage || lastHandledSentRef.current === lastSentMessage) {

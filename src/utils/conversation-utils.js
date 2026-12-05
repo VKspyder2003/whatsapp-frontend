@@ -304,3 +304,74 @@ export const reconcileConversationAfterMessageDeletion = (
 
     return changed ? nextSummaries : prevSummaries;
 };
+
+export const reconcileConversationAfterChatCleared = (
+    prevSummaries = [],
+    {
+        conversationId = null,
+        partnerSub = null,
+        clearedAt = null,
+        isRollback = false,
+        rollbackSummary = null,
+        accountSub = null
+    } = {}
+) => {
+    if (!accountSub || (!conversationId && !partnerSub)) {
+        return prevSummaries;
+    }
+
+    const clearedAtMs = clearedAt ? new Date(clearedAt).getTime() : NaN;
+    const hasValidClearedAt = !Number.isNaN(clearedAtMs);
+
+    let changed = false;
+    const nextSummaries = prevSummaries.map((summary) => {
+        const matchesConversationId =
+            Boolean(conversationId) && summary.conversation?._id === conversationId;
+        const matchesPartner =
+            Boolean(partnerSub) && summary.user?.sub === partnerSub;
+
+        if (!matchesConversationId && !matchesPartner) {
+            return summary;
+        }
+
+        if (isRollback && rollbackSummary) {
+            changed = true;
+            return {
+                ...rollbackSummary
+            };
+        }
+
+        const existingMsgMs = summary.lastMessage?.createdAt
+            ? new Date(summary.lastMessage.createdAt).getTime()
+            : NaN;
+        if (hasValidClearedAt && !Number.isNaN(existingMsgMs) && existingMsgMs > clearedAtMs) {
+            return summary;
+        }
+
+        const normalizedClearedIso = hasValidClearedAt
+            ? new Date(clearedAtMs).toISOString()
+            : summary.clearedAt || null;
+
+        if (
+            summary.lastMessage === null &&
+            (summary.unreadCount || 0) === 0 &&
+            (summary.clearedAt || null) === normalizedClearedIso &&
+            (!summary.conversation?.message)
+        ) {
+            return summary;
+        }
+
+        changed = true;
+        return {
+            ...summary,
+            conversation: summary.conversation
+                ? { ...summary.conversation, message: '' }
+                : summary.conversation,
+            lastMessage: null,
+            unreadCount: 0,
+            ...(normalizedClearedIso ? { clearedAt: normalizedClearedIso } : {})
+        };
+    });
+
+    return changed ? nextSummaries : prevSummaries;
+};

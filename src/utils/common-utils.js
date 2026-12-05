@@ -1,7 +1,8 @@
 import {
     getAuthorizationHeaders,
     handleUnauthorized,
-    isGoogleAuthEndpoint
+    isAuthEndpoint,
+    performSingleFlightRefresh
 } from '../service/auth-session';
 import { getDeletedMessageLabel } from './message-deletion';
 
@@ -249,21 +250,32 @@ export const fetchAuthenticatedMediaResponse = async (
         throw new Error('Attachment URL is unavailable.');
     }
 
-    const authHeaders = isGoogleAuthEndpoint(fileUrl) ? {} : getAuthorizationHeaders();
-    const fetchOptions = {};
+    const executeFetch = () => {
+        const authHeaders = isAuthEndpoint(fileUrl) ? {} : getAuthorizationHeaders();
+        const fetchOptions = {};
 
-    if (signal) {
-        fetchOptions.signal = signal;
+        if (signal) {
+            fetchOptions.signal = signal;
+        }
+        if (Object.keys(authHeaders).length > 0) {
+            fetchOptions.headers = authHeaders;
+        }
+
+        return Object.keys(fetchOptions).length > 0
+            ? fetch(fileUrl, fetchOptions)
+            : fetch(fileUrl);
+    };
+
+    let response = await executeFetch();
+
+    if (response.status === 401 && !isAuthEndpoint(fileUrl)) {
+        const refreshed = await performSingleFlightRefresh();
+        if (refreshed?.token) {
+            response = await executeFetch();
+        }
     }
-    if (Object.keys(authHeaders).length > 0) {
-        fetchOptions.headers = authHeaders;
-    }
 
-    const response = Object.keys(fetchOptions).length > 0
-        ? await fetch(fileUrl, fetchOptions)
-        : await fetch(fileUrl);
-
-    if (response.status === 401 && !isGoogleAuthEndpoint(fileUrl)) {
+    if (response.status === 401 && !isAuthEndpoint(fileUrl)) {
         handleUnauthorized();
         throw new Error('Authentication session expired. Please sign in again.');
     }

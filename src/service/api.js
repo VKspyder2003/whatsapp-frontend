@@ -33,10 +33,50 @@ const getApiError = (error, fallbackMessage) => {
 
 export const loginWithGoogle = async (credential) => {
     try {
-        const response = await axios.post(`${url}/auth/google`, { credential });
+        const response = await axios.post(
+            `${url}/auth/google`,
+            { credential },
+            { withCredentials: true }
+        );
         return response.data;
     } catch (error) {
         throw getApiError(error, 'Unable to sign in with Google.');
+    }
+}
+
+export const refreshSession = async () => {
+    try {
+        const response = await axios.post(
+            `${url}/auth/refresh`,
+            {},
+            {
+                withCredentials: true,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            }
+        );
+        return response.data;
+    } catch (error) {
+        throw getApiError(error, 'Unable to restore authentication session.');
+    }
+}
+
+export const logoutSession = async () => {
+    try {
+        const response = await axios.post(
+            `${url}/auth/logout`,
+            {},
+            {
+                withCredentials: true,
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            }
+        );
+        return response.data;
+    } catch (error) {
+        throw getApiError(error, 'Unable to sign out.');
     }
 }
 
@@ -118,11 +158,16 @@ export const uploadFile = async (data) => {
     }
 }
 
-export const clearConversation = async(conversationId, data) => {
+export const clearConversation = async (conversationId) => {
+    if (!conversationId) {
+        throw new Error('Conversation id is required.');
+    }
+
     try {
-        return await axios.post(`${url}/conversation/clear/${conversationId}`, data);
+        const response = await axios.post(`${url}/conversation/clear/${conversationId}`);
+        return response.data;
     } catch (error) {
-        console.log('Error while clearConversation API:', getSafeLogMessage(error));
+        throw getApiError(error, 'Failed to clear chat history.');
     }
 }
 

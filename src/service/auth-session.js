@@ -1,7 +1,10 @@
 export const LEGACY_ACCOUNT_STORAGE_KEY = 'whatsapp-clone-account';
+export const REFRESH_LOCK_NAME = 'whatsapp-clone-auth-refresh';
 
 let inMemoryAuthToken = null;
 let unauthorizedHandler = null;
+let refreshHandler = null;
+let inFlightRefreshPromise = null;
 let isHandlingUnauthorized = false;
 const configuredAxiosInstances = new WeakSet();
 
@@ -29,6 +32,78 @@ export const setUnauthorizedHandler = (handler) => {
     };
 };
 
+export const setRefreshHandler = (handler) => {
+    refreshHandler = typeof handler === 'function' ? handler : null;
+    return () => {
+        if (refreshHandler === handler) {
+            refreshHandler = null;
+        }
+    };
+};
+
+export const parseTokenExpiryMs = (token, explicitExpiresAt) => {
+    if (explicitExpiresAt !== undefined && explicitExpiresAt !== null) {
+        const parsedExplicit = typeof explicitExpiresAt === 'number'
+            ? explicitExpiresAt
+            : new Date(explicitExpiresAt).getTime();
+        if (Number.isFinite(parsedExplicit) && parsedExplicit > 0) {
+            return parsedExplicit;
+        }
+    }
+
+    if (typeof token !== 'string' || !token.trim()) {
+        return null;
+    }
+
+    try {
+        const parts = token.split('.');
+        if (parts.length < 2) {
+            return null;
+        }
+        const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+        const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+        if (typeof atob !== 'function') {
+            return null;
+        }
+        const payload = JSON.parse(atob(padded));
+        return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+    } catch (_error) {
+        return null;
+    }
+};
+
+const runWithCrossTabRefreshLock = async (workFn) => {
+    if (
+        typeof navigator !== 'undefined' &&
+        navigator.locks &&
+        typeof navigator.locks.request === 'function'
+    ) {
+        return navigator.locks.request(REFRESH_LOCK_NAME, () => workFn());
+    }
+    return workFn();
+};
+
+export const performSingleFlightRefresh = () => {
+    if (typeof refreshHandler !== 'function') {
+        return Promise.resolve(null);
+    }
+
+    if (inFlightRefreshPromise) {
+        return inFlightRefreshPromise;
+    }
+
+    const activeHandler = refreshHandler;
+    inFlightRefreshPromise = (async () => {
+        try {
+            return await runWithCrossTabRefreshLock(() => activeHandler());
+        } finally {
+            inFlightRefreshPromise = null;
+        }
+    })();
+
+    return inFlightRefreshPromise;
+};
+
 export const handleUnauthorized = () => {
     clearAuthToken();
 
@@ -44,19 +119,34 @@ export const handleUnauthorized = () => {
     }
 };
 
-export const isGoogleAuthEndpoint = (requestUrl) => {
+const extractNormalizedPathname = (requestUrl) => {
     if (typeof requestUrl !== 'string' || !requestUrl.trim()) {
-        return false;
+        return '';
     }
 
     try {
         const parsed = new URL(requestUrl, 'http://localhost');
-        const normalizedPath = parsed.pathname.replace(/\/+$/, '');
-        return normalizedPath === '/auth/google' || normalizedPath.endsWith('/auth/google');
+        return parsed.pathname.replace(/\/+$/, '');
     } catch (_error) {
-        const cleanPath = requestUrl.split('?')[0].split('#')[0].replace(/\/+$/, '');
-        return cleanPath === '/auth/google' || cleanPath.endsWith('/auth/google');
+        return requestUrl.split('?')[0].split('#')[0].replace(/\/+$/, '');
     }
+};
+
+export const isGoogleAuthEndpoint = (requestUrl) => {
+    const normalizedPath = extractNormalizedPathname(requestUrl);
+    return normalizedPath === '/auth/google' || normalizedPath.endsWith('/auth/google');
+};
+
+export const isAuthEndpoint = (requestUrl) => {
+    const normalizedPath = extractNormalizedPathname(requestUrl);
+    return (
+        normalizedPath === '/auth/google' ||
+        normalizedPath.endsWith('/auth/google') ||
+        normalizedPath === '/auth/refresh' ||
+        normalizedPath.endsWith('/auth/refresh') ||
+        normalizedPath === '/auth/logout' ||
+        normalizedPath.endsWith('/auth/logout')
+    );
 };
 
 export const retireLegacyPersistedAccount = () => {
@@ -114,7 +204,7 @@ export const configureAxiosAuth = (axiosInstance) => {
             const nextConfig = config || {};
             nextConfig.headers = nextConfig.headers || {};
 
-            if (isGoogleAuthEndpoint(nextConfig.url)) {
+            if (isAuthEndpoint(nextConfig.url)) {
                 removeAuthorizationHeader(nextConfig.headers);
                 return nextConfig;
             }
@@ -133,11 +223,22 @@ export const configureAxiosAuth = (axiosInstance) => {
 
     axiosInstance.interceptors.response.use(
         (response) => response,
-        (error) => {
+        async (error) => {
             const status = error?.response?.status;
-            const requestUrl = error?.config?.url || '';
+            const originalConfig = error?.config || {};
+            const requestUrl = originalConfig.url || '';
 
-            if (status === 401 && !isGoogleAuthEndpoint(requestUrl)) {
+            if (status === 401 && !isAuthEndpoint(requestUrl)) {
+                if (typeof refreshHandler === 'function' && !originalConfig._authRetry) {
+                    originalConfig._authRetry = true;
+                    const refreshed = await performSingleFlightRefresh();
+                    if (refreshed?.token) {
+                        originalConfig.headers = originalConfig.headers || {};
+                        setAuthorizationHeader(originalConfig.headers, refreshed.token);
+                        return axiosInstance(originalConfig);
+                    }
+                }
+
                 handleUnauthorized();
             }
 

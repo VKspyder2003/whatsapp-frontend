@@ -204,6 +204,7 @@ const ChatBox = () => {
         <Container>
             <ChatHeader
                 person={person}
+                conversation={conversation}
                 messages={messages}
                 setMessages={setMessages}
                 isIncognito={isIncognito}

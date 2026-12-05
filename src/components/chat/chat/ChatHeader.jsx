@@ -27,6 +27,7 @@ import { defaultProfilePicture } from "../../../constants/data";
 import { AccountContext } from "../../../context/AccountProvider";
 import { getProfilePictureUrl, setFallbackImage } from "../../../utils/common-utils";
 import { clearConversation } from "../../../service/api";
+import { isIncognitoMessage } from "../../../utils/message-deletion";
 import { tokens } from "../../../theme/theme";
 
 import ProfileModal from "../../modals/ProfileModal";
@@ -192,10 +193,10 @@ const DangerMenuOption = styled(MenuItem)(() => ({
     }
 }));
 
-const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito }) => {
+const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, setIsIncognito }) => {
     const url = getProfilePictureUrl(person, defaultProfilePicture);
 
-    const { activeUsers, socket, account, setPerson, setUpdateMessage } = useContext(AccountContext);
+    const { activeUsers, socket, account, setPerson, setChatClearedEvent } = useContext(AccountContext);
 
     const [open, setOpen] = useState(null);
     const [isModalOpen, setModalOpen] = useState(false);
@@ -246,22 +247,53 @@ const ChatHeader = ({ person, messages, setMessages, isIncognito, setIsIncognito
     };
 
     const handleClearChat = async () => {
+        const persistedMessages = (Array.isArray(messages) ? messages : []).filter(
+            (msg) => !isIncognitoMessage(msg)
+        );
+        const targetConversationId =
+            conversation?._id ||
+            persistedMessages.find((msg) => msg?.conversationId)?.conversationId ||
+            null;
+
+        if (!targetConversationId || persistedMessages.length === 0) {
+            toast.error('Chats are already empty');
+            return;
+        }
+
+        const previousMessages = [...messages];
+        const optimisticClearedAt = new Date().toISOString();
+
+        // Keep ephemeral incognito messages untouched; clear persisted history optimistically.
+        setMessages((prev) => (Array.isArray(prev) ? prev.filter((msg) => isIncognitoMessage(msg)) : []));
+        setChatClearedEvent?.({
+            conversationId: targetConversationId,
+            partnerSub: person.sub,
+            clearedAt: optimisticClearedAt,
+            token: `clear-opt-${targetConversationId}-${Date.now()}-${Math.random()}`
+        });
+
         try {
-            if (messages.length === 0) {
-                toast.error('Chats are already empty');
-                return;
-            }
-            const result = await clearConversation(messages[0]?.conversationId, { senderId: account.sub, receiverId: person.sub });
-            if (result) {
-                setMessages([]);
-                setUpdateMessage((prev) => !prev);
-                toast('Chats Cleared Successfully');
-            } else {
-                toast.error("Failed to clear the chat. Please try again.");
-            }
+            const result = await clearConversation(targetConversationId);
+            const confirmedClearedAt = result?.clearedAt || optimisticClearedAt;
+
+            setChatClearedEvent?.({
+                conversationId: result?.conversationId || targetConversationId,
+                partnerSub: person.sub,
+                clearedAt: confirmedClearedAt,
+                confirmed: true,
+                token: `clear-conf-${targetConversationId}-${Date.now()}-${Math.random()}`
+            });
+            toast('Chats Cleared Successfully');
         } catch (error) {
-            console.error("Error while clearing chat:", error);
-            toast.error("An error occurred. Please try again later.");
+            setMessages(previousMessages);
+            setChatClearedEvent?.({
+                conversationId: targetConversationId,
+                partnerSub: person.sub,
+                isRollback: true,
+                token: `clear-rollback-${targetConversationId}-${Date.now()}-${Math.random()}`
+            });
+            console.error('Error while clearing chat:', error);
+            toast.error(error?.message || 'Failed to clear the chat. Please try again.');
         }
     };
 

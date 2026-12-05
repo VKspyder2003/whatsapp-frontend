@@ -149,12 +149,7 @@ describe('Conversations incognito sidebar preview guard', () => {
         const { trigger } = renderSidebar();
 
         await screen.findByText('Charlie');
-        await waitFor(() => {
-            expect(getConversation).toHaveBeenCalledWith({
-                senderId: 'user-1',
-                receiverId: 'user-3'
-            });
-        });
+        expect(getConversation).not.toHaveBeenCalled();
 
         act(() => {
             trigger('getMessage', {

@@ -2,7 +2,7 @@ import { useContext, useEffect, useState } from "react";
 import { Box, Skeleton, Typography, styled } from "@mui/material";
 
 import { AccountContext } from "../../../context/AccountProvider";
-import { setConversation, getConversation } from "../../../service/api";
+import { setConversation } from "../../../service/api";
 import { emptyProfilePicture } from "../../../constants/data";
 import {
     formatConversationPreview,
@@ -141,12 +141,13 @@ const UnreadCount = styled(Box)`
 const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedAt, conversationId }) => {
     const url = getProfilePictureUrl(user, emptyProfilePicture);
 
-    const { person, setPerson, account, newMessageFlag, updateMessage, activeUsers } = useContext(AccountContext);
+    const { person, setPerson, account, activeUsers } = useContext(AccountContext);
 
     const isUserOnline = Boolean(activeUsers?.find((u) => u.sub === user.sub));
     const isSelected = Boolean(person?.sub && person.sub === user.sub);
     const effectiveUnreadCount = unreadCount;
     const hasUnread = effectiveUnreadCount > 0;
+    const isClearedOrEmptyChat = lastMessage === null || (Boolean(conversationId) && !lastMessage);
 
     const [message, setMessage] = useState(lastMessage ? {
         ...lastMessage,
@@ -167,12 +168,9 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
             return;
         }
 
-        const getConversationMessage = async () => {
-            const data = await getConversation({ senderId: account.sub, receiverId: user.sub });
-            setMessage({ text: data?.message, timestamp: data?.updatedAt });
-        };
-        getConversationMessage();
-    }, [account.sub, user.sub, lastMessage, conversationUpdatedAt, newMessageFlag, updateMessage]);
+        // Do not fall back to stale shared Conversation.message when no messages remain visible.
+        setMessage({});
+    }, [lastMessage, conversationUpdatedAt]);
 
     const getUser = async () => {
         setPerson(user);
@@ -233,6 +231,10 @@ const Conversation = ({ user, lastMessage, unreadCount = 0, conversationUpdatedA
                     {previewLabel ? (
                         <PreviewText noWrap hasUnread={hasUnread}>
                             {previewLabel}
+                        </PreviewText>
+                    ) : isClearedOrEmptyChat ? (
+                        <PreviewText noWrap hasUnread={false} sx={{ color: tokens.colors.textSubtle, fontStyle: 'italic' }}>
+                            No messages yet
                         </PreviewText>
                     ) : user.joinedAt ? (
                         <JoinedText noWrap>

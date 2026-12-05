@@ -1,12 +1,12 @@
 import '@testing-library/jest-dom';
 import { useContext } from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { io } from 'socket.io-client';
 
 import AccountProvider, { AccountContext } from '../AccountProvider';
 import Messenger from '../../components/Messenger';
 import { getAuthToken } from '../../service/auth-session';
-import { getUsers } from '../../service/api';
+import { getUsers, logoutSession, refreshSession } from '../../service/api';
 
 const mockSocketInstances = [];
 
@@ -52,6 +52,8 @@ jest.mock('@react-oauth/google', () => ({
 jest.mock('../../components/chat/ChatDialog', () => () => <div data-testid="authenticated-chat">Chat Shell</div>);
 jest.mock('../../service/api', () => ({
     loginWithGoogle: jest.fn(),
+    refreshSession: jest.fn(),
+    logoutSession: jest.fn(),
     getUsers: jest.fn()
 }));
 
@@ -60,12 +62,14 @@ const AuthHarness = () => {
 
     return (
         <div>
+            <div data-testid="bootstrap-state">{ctx.isAuthBootstrapping ? 'bootstrapping' : 'ready'}</div>
             <div data-testid="auth-state">{ctx.isAuthenticated ? 'authenticated' : 'logged-out'}</div>
             <div data-testid="account-sub">{ctx.account?.sub || 'none'}</div>
             <button
                 type="button"
                 onClick={() => ctx.setAuthSession({
                     token: 'jwt-stage0b-token-1',
+                    expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
                     user: {
                         _id: 'mongo-1',
                         sub: 'verified-alice',
@@ -80,6 +84,7 @@ const AuthHarness = () => {
                 type="button"
                 onClick={() => ctx.setAuthSession({
                     token: 'jwt-stage0b-token-2',
+                    expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
                     user: {
                         _id: 'mongo-1',
                         sub: 'verified-alice',
@@ -97,7 +102,7 @@ const AuthHarness = () => {
     );
 };
 
-describe('Stage 0B: AccountProvider memory-only JWT and Socket.IO auth lifecycle', () => {
+describe('Part B: Persistent HttpOnly Cookie Session Restore, Memory JWT, Socket.IO Sync, and Logout', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockSocketInstances.length = 0;
@@ -105,14 +110,65 @@ describe('Stage 0B: AccountProvider memory-only JWT and Socket.IO auth lifecycle
         window.localStorage.clear();
         window.sessionStorage.clear();
         document.cookie = '';
+        logoutSession.mockResolvedValue({ message: 'Logged out successfully.' });
     });
 
-    test('retires legacy localStorage profile on startup, keeps login screen without Socket.IO or API calls, and requires login after refresh', () => {
+    test('retires legacy localStorage profile, shows bootstrap loader until invalid refresh finishes, and returns to Google login without Socket.IO or storage leaks', async () => {
         window.localStorage.setItem('unrelated-pref', 'keep-me');
         window.localStorage.setItem('whatsapp-clone-account', JSON.stringify({
             sub: 'cached-spoof-user',
             name: 'Cached User'
         }));
+
+        let rejectRefresh;
+        refreshSession.mockImplementation(() => new Promise((_resolve, reject) => {
+            rejectRefresh = reject;
+        }));
+
+        render(
+            <AccountProvider>
+                <AuthHarness />
+                <Messenger />
+            </AccountProvider>
+        );
+
+        // While refresh is pending, UI shows bootstrap state instead of briefly flashing LoginDialog
+        expect(screen.getByTestId('bootstrap-state')).toHaveTextContent('bootstrapping');
+        expect(screen.getByText(/Restoring your session/i)).toBeInTheDocument();
+        expect(screen.queryByText(/Use WhatsApp on your computer/i)).not.toBeInTheDocument();
+        expect(window.localStorage.getItem('whatsapp-clone-account')).toBeNull();
+        expect(window.localStorage.getItem('unrelated-pref')).toBe('keep-me');
+        expect(getUsers).not.toHaveBeenCalled();
+
+        await act(async () => {
+            const err = new Error('Refresh session is missing.');
+            err.status = 401;
+            rejectRefresh(err);
+        });
+
+        await waitFor(() => {
+            expect(screen.getByTestId('bootstrap-state')).toHaveTextContent('ready');
+        });
+        expect(screen.getByTestId('auth-state')).toHaveTextContent('logged-out');
+        expect(screen.getByText(/Use WhatsApp on your computer/i)).toBeInTheDocument();
+        expect(screen.queryByTestId('authenticated-chat')).not.toBeInTheDocument();
+        expect(getAuthToken()).toBeNull();
+        expect(mockSocketInstances[0].connect).not.toHaveBeenCalled();
+        // Should not loop on failed startup refresh
+        expect(refreshSession).toHaveBeenCalledTimes(1);
+    });
+
+    test('restores authenticated session across page reload via refresh cookie without persisting tokens to storage', async () => {
+        refreshSession.mockResolvedValue({
+            token: 'restored-access-jwt-1',
+            expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+            user: {
+                _id: 'mongo-1',
+                sub: 'verified-alice',
+                name: 'Alice',
+                email: 'alice@example.com'
+            }
+        });
 
         const { unmount } = render(
             <AccountProvider>
@@ -121,31 +177,31 @@ describe('Stage 0B: AccountProvider memory-only JWT and Socket.IO auth lifecycle
             </AccountProvider>
         );
 
-        expect(screen.getByTestId('auth-state')).toHaveTextContent('logged-out');
-        expect(screen.getByText(/Use WhatsApp on your computer/i)).toBeInTheDocument();
-        expect(screen.queryByTestId('authenticated-chat')).not.toBeInTheDocument();
-
-        expect(window.localStorage.getItem('whatsapp-clone-account')).toBeNull();
-        expect(window.localStorage.getItem('unrelated-pref')).toBe('keep-me');
-        expect(getAuthToken()).toBeNull();
-        expect(getUsers).not.toHaveBeenCalled();
-
-        const socketInstance = mockSocketInstances[0];
-        expect(socketInstance.connect).not.toHaveBeenCalled();
-
-        // Simulate logging in cleanly
-        fireEvent.click(screen.getByRole('button', { name: 'Complete Login' }));
+        await waitFor(() => {
+            expect(screen.getByTestId('bootstrap-state')).toHaveTextContent('ready');
+        });
         expect(screen.getByTestId('auth-state')).toHaveTextContent('authenticated');
         expect(screen.getByTestId('authenticated-chat')).toBeInTheDocument();
-        expect(getAuthToken()).toBe('jwt-stage0b-token-1');
+        expect(getAuthToken()).toBe('restored-access-jwt-1');
 
-        // Token never leaks into localStorage or sessionStorage
-        const dumpLocalStorage = JSON.stringify(window.localStorage);
-        const dumpSessionStorage = JSON.stringify(window.sessionStorage);
-        expect(dumpLocalStorage).not.toContain('jwt-stage0b-token-1');
-        expect(dumpSessionStorage).not.toContain('jwt-stage0b-token-1');
+        const firstSocket = mockSocketInstances[0];
+        await waitFor(() => {
+            expect(firstSocket.auth).toEqual({ token: 'restored-access-jwt-1' });
+            expect(firstSocket.connect).toHaveBeenCalledTimes(1);
+        });
 
-        // Re-mounting (browser refresh) loses memory state and requires Google login again
+        // Simulate browser refresh (unmount & mount new AccountProvider with valid cookie on server)
+        refreshSession.mockResolvedValueOnce({
+            token: 'restored-access-jwt-2',
+            expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+            user: {
+                _id: 'mongo-1',
+                sub: 'verified-alice',
+                name: 'Alice',
+                email: 'alice@example.com'
+            }
+        });
+
         unmount();
         render(
             <AccountProvider>
@@ -154,12 +210,24 @@ describe('Stage 0B: AccountProvider memory-only JWT and Socket.IO auth lifecycle
             </AccountProvider>
         );
 
-        expect(screen.getByTestId('auth-state')).toHaveTextContent('logged-out');
-        expect(screen.getByText(/Use WhatsApp on your computer/i)).toBeInTheDocument();
-        expect(getAuthToken()).toBeNull();
+        await waitFor(() => {
+            expect(screen.getByTestId('auth-state')).toHaveTextContent('authenticated');
+        });
+        expect(getAuthToken()).toBe('restored-access-jwt-2');
+        expect(screen.getByTestId('authenticated-chat')).toBeInTheDocument();
+
+        const dumpLocalStorage = JSON.stringify(window.localStorage);
+        const dumpSessionStorage = JSON.stringify(window.sessionStorage);
+        expect(dumpLocalStorage).not.toContain('restored-access-jwt');
+        expect(dumpSessionStorage).not.toContain('restored-access-jwt');
+        expect(document.cookie).toBe('');
     });
 
-    test('connects Socket.IO only with handshake auth token, updates credentials on reauthentication, and clears everything on logout or AUTH_EXPIRED', () => {
+    test('updates Socket.IO on refresh, calls logout endpoint on explicit logout, and prevents infinite loops when refresh session is revoked', async () => {
+        const failedStartupErr = new Error('No cookie yet');
+        failedStartupErr.status = 401;
+        refreshSession.mockRejectedValueOnce(failedStartupErr);
+
         render(
             <AccountProvider>
                 <AuthHarness />
@@ -167,46 +235,72 @@ describe('Stage 0B: AccountProvider memory-only JWT and Socket.IO auth lifecycle
             </AccountProvider>
         );
 
-        const socketInstance = mockSocketInstances[0];
-        expect(socketInstance.connect).not.toHaveBeenCalled();
+        await waitFor(() => {
+            expect(screen.getByTestId('bootstrap-state')).toHaveTextContent('ready');
+        });
 
+        const socketInstance = mockSocketInstances[0];
         fireEvent.click(screen.getByRole('button', { name: 'Complete Login' }));
 
         expect(socketInstance.auth).toEqual({ token: 'jwt-stage0b-token-1' });
         expect(socketInstance.connect).toHaveBeenCalledTimes(1);
-        expect(socketInstance.emit).toHaveBeenCalledWith(
-            'addUser',
-            expect.objectContaining({ sub: 'verified-alice', name: 'Alice' })
-        );
         const emittedPayload = socketInstance.emit.mock.calls[0][1];
         expect('token' in emittedPayload).toBe(false);
 
-        // Reauthentication updates socket.auth and reconnects with the new JWT
-        fireEvent.click(screen.getByRole('button', { name: 'Reauthenticate' }));
-        expect(socketInstance.auth).toEqual({ token: 'jwt-stage0b-token-2' });
-        expect(socketInstance.disconnect).toHaveBeenCalled();
+        // Socket authExpired triggers silent single-flight refresh and reconnects socket cleanly with renewed JWT
+        refreshSession.mockResolvedValueOnce({
+            token: 'jwt-refreshed-socket',
+            expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+            user: {
+                _id: 'mongo-1',
+                sub: 'verified-alice',
+                name: 'Alice',
+                email: 'alice@example.com'
+            }
+        });
+
+        await act(async () => {
+            socketInstance.trigger('authExpired');
+        });
+
+        await waitFor(() => {
+            expect(getAuthToken()).toBe('jwt-refreshed-socket');
+        });
+        expect(socketInstance.auth).toEqual({ token: 'jwt-refreshed-socket' });
         expect(socketInstance.connect).toHaveBeenCalledTimes(2);
 
-        // Explicit logout clears token, account state, and disconnects socket
-        fireEvent.click(screen.getByRole('button', { name: 'Logout Now' }));
+        // Explicit logout calls /auth/logout, clears memory token & account state, and disconnects socket
+        await act(async () => {
+            fireEvent.click(screen.getByRole('button', { name: 'Logout Now' }));
+        });
+        await waitFor(() => {
+            expect(logoutSession).toHaveBeenCalledTimes(1);
+        });
         expect(screen.getByTestId('auth-state')).toHaveTextContent('logged-out');
         expect(getAuthToken()).toBeNull();
         expect(socketInstance.auth).toEqual({});
-        expect(socketInstance.disconnect).toHaveBeenCalled();
 
-        // Log back in then simulate Socket.IO rejecting expired JWT during handshake
+        // Log back in, then simulate both socket AUTH_EXPIRED AND failing refresh (revoked refresh cookie)
         fireEvent.click(screen.getByRole('button', { name: 'Complete Login' }));
         expect(screen.getByTestId('auth-state')).toHaveTextContent('authenticated');
 
-        act(() => {
+        const revokedErr = new Error('Refresh session has been revoked.');
+        revokedErr.status = 401;
+        refreshSession.mockRejectedValueOnce(revokedErr);
+
+        const refreshCallsBefore = refreshSession.mock.calls.length;
+        await act(async () => {
             socketInstance.trigger('connect_error', {
                 message: 'Authentication token has expired.',
                 data: { code: 'AUTH_EXPIRED' }
             });
         });
 
-        expect(screen.getByTestId('auth-state')).toHaveTextContent('logged-out');
+        await waitFor(() => {
+            expect(screen.getByTestId('auth-state')).toHaveTextContent('logged-out');
+        });
         expect(getAuthToken()).toBeNull();
         expect(socketInstance.auth).toEqual({});
+        expect(refreshSession.mock.calls.length - refreshCallsBefore).toBe(1);
     });
 });

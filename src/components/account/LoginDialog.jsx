@@ -187,7 +187,8 @@ const LoginDialog = () => {
             }
             setAuthSession({
                 token: authData.token,
-                user: authData.user
+                user: authData.user,
+                expiresAt: authData.expiresAt
             });
         } catch (err) {
             setError(err?.message || 'Unable to sign in. Please try again.');

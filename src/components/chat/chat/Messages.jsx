@@ -196,12 +196,53 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             });
         };
 
+        const handleSocketChatCleared = (clearEvent) => {
+            const { accountSub, personSub, conversationId: activeConversationId } = activeChatRef.current;
+            if (!clearEvent || !accountSub || clearEvent.userSub !== accountSub) {
+                return;
+            }
+
+            const matchesConv =
+                (clearEvent.conversationId && activeConversationId && clearEvent.conversationId === activeConversationId) ||
+                (!activeConversationId && clearEvent.partnerSub && clearEvent.partnerSub === personSub);
+
+            if (!matchesConv) {
+                return;
+            }
+
+            const clearedAtMs = clearEvent.clearedAt ? new Date(clearEvent.clearedAt).getTime() : Date.now();
+            setMessages((prev) => {
+                if (!Array.isArray(prev) || prev.length === 0) {
+                    return prev;
+                }
+                const next = prev.filter((msg) => {
+                    if (isIncognitoMessage(msg)) {
+                        return true;
+                    }
+                    if (!Number.isNaN(clearedAtMs) && msg?.createdAt) {
+                        const msgMs = new Date(msg.createdAt).getTime();
+                        if (!Number.isNaN(msgMs) && msgMs > clearedAtMs) {
+                            return true;
+                        }
+                    }
+                    return false;
+                });
+                if (next.length === prev.length) {
+                    return prev;
+                }
+                messagesRef.current = next;
+                return next;
+            });
+        };
+
         const socketInstance = socket.current;
         socketInstance?.on('getMessage', handleIncoming);
         socketInstance?.on('messageDeleted', handleSocketMessageDeleted);
+        socketInstance?.on('chatCleared', handleSocketChatCleared);
         return () => {
             socketInstance?.off('getMessage', handleIncoming);
             socketInstance?.off('messageDeleted', handleSocketMessageDeleted);
+            socketInstance?.off('chatCleared', handleSocketChatCleared);
         };
     }, [socket, setMessages, setReadSyncEvent]);
 

@@ -26,13 +26,13 @@ const HeaderMenu = ({ setOpenDrawer }) => {
         setOpenDrawer?.(true);
     };
 
-    const handleLogout = () => {
+    const handleLogout = async () => {
+        handleClose();
         if (typeof logout === 'function') {
-            logout();
+            await logout();
         } else {
             setAccount?.(null);
         }
-        handleClose();
     };
 
     const handleLogoutConfirmation = () => {
