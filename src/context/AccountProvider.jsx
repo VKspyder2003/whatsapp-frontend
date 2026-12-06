@@ -2,6 +2,7 @@ import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
 import { logoutSession, refreshSession } from '../service/api';
+import { applyTypingUpdate, clearConversationTypingState } from '../utils/typing-utils';
 import {
     clearAuthToken,
     handleUnauthorized,
@@ -76,6 +77,7 @@ const AccountProvider = ({ children }) => {
     const [messageDeletionEvent, setMessageDeletionEvent] = useState(null);
     const [chatClearedEvent, setChatClearedEvent] = useState(null);
     const [conversationDeletedEvent, setConversationDeletedEvent] = useState(null);
+    const [typingStates, setTypingStates] = useState({});
 
     const socket = useRef();
     const accountRef = useRef(null);
@@ -115,6 +117,7 @@ const AccountProvider = ({ children }) => {
         setMessageDeletionEvent(null);
         setChatClearedEvent(null);
         setConversationDeletedEvent(null);
+        setTypingStates({});
         setReadConversationId(null);
 
         const socketInstance = socket.current;
@@ -153,6 +156,7 @@ const AccountProvider = ({ children }) => {
             setMessageDeletionEvent(null);
             setChatClearedEvent(null);
             setConversationDeletedEvent(null);
+            setTypingStates({});
             setReadConversationId(null);
         }
 
@@ -312,11 +316,13 @@ const AccountProvider = ({ children }) => {
                 return;
             }
 
+            setTypingStates({});
             socketInstance.emit('addUser', toSafeSocketUser(currentAccount));
         };
 
         const handleDisconnect = () => {
             connectedTokenRef.current = null;
+            setTypingStates({});
         };
 
         const recoverSocketAuthOrLogout = async () => {
@@ -347,7 +353,19 @@ const AccountProvider = ({ children }) => {
         };
 
         const handleAuthExpired = () => {
+            setTypingStates({});
             recoverSocketAuthOrLogout();
+        };
+
+        const handleTypingUpdate = (payload) => {
+            const currentSub = accountRef.current?.sub || null;
+            setTypingStates((prev) => applyTypingUpdate(prev, payload, currentSub));
+        };
+
+        const handleConversationDeleted = (payload) => {
+            if (payload?.conversationId) {
+                setTypingStates((prev) => clearConversationTypingState(prev, payload.conversationId));
+            }
         };
 
         socketInstance.on('connect', handleConnect);
@@ -356,6 +374,8 @@ const AccountProvider = ({ children }) => {
         socketInstance.on('getUsers', handleActiveUsers);
         socketInstance.on('error', handleSocketError);
         socketInstance.on('authExpired', handleAuthExpired);
+        socketInstance.on('typing:update', handleTypingUpdate);
+        socketInstance.on('conversationDeleted', handleConversationDeleted);
 
         if (accountRef.current?.sub && authTokenRef.current) {
             socketInstance.auth = { token: authTokenRef.current };
@@ -370,6 +390,8 @@ const AccountProvider = ({ children }) => {
             socketInstance.off('getUsers', handleActiveUsers);
             socketInstance.off('error', handleSocketError);
             socketInstance.off('authExpired', handleAuthExpired);
+            socketInstance.off('typing:update', handleTypingUpdate);
+            socketInstance.off('conversationDeleted', handleConversationDeleted);
             socketInstance.auth = {};
             socketInstance.disconnect();
             clearAuthToken();
@@ -400,9 +422,24 @@ const AccountProvider = ({ children }) => {
 
         connectedTokenRef.current = null;
         setActiveUsers([]);
+        setTypingStates({});
         socketInstance.auth = {};
         socketInstance.disconnect();
     }, [account, authToken]);
+
+    const emitTypingEvent = useCallback((eventName, conversationId) => {
+        const socketInstance = socket.current;
+        if (
+            !socketInstance ||
+            !conversationId ||
+            !accountRef.current?.sub ||
+            !authTokenRef.current ||
+            !socketInstance.connected
+        ) {
+            return;
+        }
+        socketInstance.emit(eventName, { conversationId });
+    }, []);
 
     const logout = useCallback(async () => {
         clearRefreshTimer();
@@ -471,7 +508,10 @@ const AccountProvider = ({ children }) => {
             chatClearedEvent,
             setChatClearedEvent,
             conversationDeletedEvent,
-            setConversationDeletedEvent
+            setConversationDeletedEvent,
+            typingStates,
+            setTypingStates,
+            emitTypingEvent
         }}>
             {children}
         </AccountContext.Provider>

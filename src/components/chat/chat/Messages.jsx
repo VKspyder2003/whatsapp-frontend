@@ -1,9 +1,13 @@
-import { useState, useEffect, useContext, useRef } from "react";
+import { useCallback, useState, useEffect, useContext, useRef } from "react";
 import { Box, styled, Typography } from "@mui/material";
 import { VisibilityOff } from "@mui/icons-material";
 import { toast } from "react-toastify";
 
 import { AccountContext } from '../../../context/AccountProvider';
+import {
+    TYPING_HEARTBEAT_INTERVAL_MS,
+    TYPING_INACTIVITY_DEBOUNCE_MS
+} from '../../../utils/typing-utils';
 import {
     deleteMessageForEveryone,
     deleteMessageForMe,
@@ -116,9 +120,108 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const isSendingRef = useRef(false);
     const uploadedAttachmentRef = useRef(null);
     const messagesRef = useRef(messages);
+    const typingActiveRef = useRef(false);
+    const typingConvIdRef = useRef(null);
+    const typingInactivityTimerRef = useRef(null);
+    const typingHeartbeatIntervalRef = useRef(null);
 
-    const { account, socket, setLastSentMessage, setReadSyncEvent, setMessageDeletionEvent } = useContext(AccountContext);
+    const { account, socket, setLastSentMessage, setReadSyncEvent, setMessageDeletionEvent, emitTypingEvent } = useContext(AccountContext);
     const conversationId = conversation?._id;
+
+    const clearTypingTimers = useCallback(() => {
+        if (typingInactivityTimerRef.current) {
+            clearTimeout(typingInactivityTimerRef.current);
+            typingInactivityTimerRef.current = null;
+        }
+        if (typingHeartbeatIntervalRef.current) {
+            clearInterval(typingHeartbeatIntervalRef.current);
+            typingHeartbeatIntervalRef.current = null;
+        }
+    }, []);
+
+    const dispatchTyping = useCallback((eventName, targetConversationId) => {
+        if (!targetConversationId) {
+            return;
+        }
+        emitTypingEvent?.(eventName, targetConversationId);
+    }, [emitTypingEvent]);
+
+    const stopTyping = useCallback((targetConversationId) => {
+        const effectiveConvId = targetConversationId || typingConvIdRef.current;
+        clearTypingTimers();
+        if (typingActiveRef.current && effectiveConvId) {
+            typingActiveRef.current = false;
+            typingConvIdRef.current = null;
+            dispatchTyping('typing:stop', effectiveConvId);
+        } else {
+            typingActiveRef.current = false;
+            typingConvIdRef.current = null;
+        }
+    }, [clearTypingTimers, dispatchTyping]);
+
+    const handleComposerChange = useCallback((nextValue) => {
+        setValue(nextValue);
+
+        const activeConvId = conversation?._id;
+        if (!activeConvId) {
+            return;
+        }
+
+        const hasText = typeof nextValue === 'string' && nextValue.trim().length > 0;
+        if (!hasText) {
+            if (typingActiveRef.current) {
+                stopTyping(typingConvIdRef.current || activeConvId);
+            }
+            return;
+        }
+
+        if (!typingActiveRef.current || typingConvIdRef.current !== activeConvId) {
+            if (typingActiveRef.current && typingConvIdRef.current && typingConvIdRef.current !== activeConvId) {
+                stopTyping(typingConvIdRef.current);
+            }
+            typingActiveRef.current = true;
+            typingConvIdRef.current = activeConvId;
+            dispatchTyping('typing:start', activeConvId);
+
+            if (typingHeartbeatIntervalRef.current) {
+                clearInterval(typingHeartbeatIntervalRef.current);
+            }
+            typingHeartbeatIntervalRef.current = setInterval(() => {
+                if (typingActiveRef.current && typingConvIdRef.current === activeConvId) {
+                    dispatchTyping('typing:heartbeat', activeConvId);
+                }
+            }, TYPING_HEARTBEAT_INTERVAL_MS);
+        }
+
+        if (typingInactivityTimerRef.current) {
+            clearTimeout(typingInactivityTimerRef.current);
+        }
+        typingInactivityTimerRef.current = setTimeout(() => {
+            stopTyping(activeConvId);
+        }, TYPING_INACTIVITY_DEBOUNCE_MS);
+    }, [conversation?._id, dispatchTyping, stopTyping]);
+
+    useEffect(() => {
+        return () => {
+            stopTyping(conversationId);
+        };
+    }, [conversationId, stopTyping]);
+
+    useEffect(() => {
+        const handleVisibilityChange = () => {
+            if (typeof document !== 'undefined' && document.hidden) {
+                stopTyping(conversationId);
+            }
+        };
+
+        if (typeof document !== 'undefined') {
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+            return () => {
+                document.removeEventListener('visibilitychange', handleVisibilityChange);
+            };
+        }
+        return undefined;
+    }, [conversationId, stopTyping]);
 
     useEffect(() => {
         messagesRef.current = messages;
@@ -365,10 +468,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 if (!savedMessage) {
                     throw new Error('Failed to send message.');
                 }
+                stopTyping(conversation?._id);
                 socket.current?.emit('sendMessage', savedMessage);
                 setMessages((prev) => [...prev, savedMessage]);
                 setLastSentMessage?.(savedMessage);
             } else {
+                stopTyping(conversation?._id);
                 socket.current?.emit('sendMessage', message);
                 setMessages((prev) => [...prev, message]);
             }
@@ -565,7 +670,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             )}
             <Footer
                 sendText={sendText}
-                setValue={setValue}
+                setValue={handleComposerChange}
                 value={value}
                 file={file}
                 onSelectFile={handleSelectFile}

@@ -1,4 +1,5 @@
 import { useCallback, useContext, useState, useEffect } from "react";
+import { keyframes } from "@mui/system";
 import {
     Box,
     Typography,
@@ -28,6 +29,7 @@ import { AccountContext } from "../../../context/AccountProvider";
 import { getProfilePictureUrl, setFallbackImage } from "../../../utils/common-utils";
 import { clearConversation } from "../../../service/api";
 import { isIncognitoMessage } from "../../../utils/message-deletion";
+import { getTypingUsersForConversation } from "../../../utils/typing-utils";
 import { tokens } from "../../../theme/theme";
 
 import ProfileModal from "../../modals/ProfileModal";
@@ -98,6 +100,17 @@ const Name = styled(Typography)`
     line-height: 1.25;
 `;
 
+const typingDotBounce = keyframes`
+    0%, 60%, 100% {
+        transform: translateY(0);
+        opacity: 0.35;
+    }
+    30% {
+        transform: translateY(-2px);
+        opacity: 1;
+    }
+`;
+
 const Status = styled(Typography, {
     shouldForwardProp: (prop) => prop !== 'isOnline'
 })(({ isOnline }) => ({
@@ -108,6 +121,7 @@ const Status = styled(Typography, {
     alignItems: 'center',
     gap: '6px',
     lineHeight: 1.25,
+    minHeight: '16px',
 
     ...(isOnline && {
         '&::before': {
@@ -119,6 +133,33 @@ const Status = styled(Typography, {
             flexShrink: 0,
         }
     })
+}));
+
+const TypingSubtitle = styled(Box)`
+    font-size: 12px;
+    color: ${tokens.colors.primary};
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    line-height: 1.25;
+    min-height: 16px;
+`;
+
+const TypingDots = styled('span')`
+    display: inline-flex;
+    align-items: baseline;
+`;
+
+const TypingDot = styled('span', {
+    shouldForwardProp: (prop) => prop !== 'delay'
+})(({ delay }) => ({
+    display: 'inline-block',
+    animation: `${typingDotBounce} 1.2s infinite ease-in-out`,
+    animationDelay: delay || '0s',
+    '@media (prefers-reduced-motion: reduce)': {
+        animation: 'none',
+        opacity: 0.75,
+    },
 }));
 
 const RightContainer = styled(Box)`
@@ -196,15 +237,18 @@ const DangerMenuOption = styled(MenuItem)(() => ({
 const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, setIsIncognito }) => {
     const url = getProfilePictureUrl(person, defaultProfilePicture);
 
-    const { activeUsers, socket, account, setPerson, setChatClearedEvent, setConversationDeletedEvent } = useContext(AccountContext);
+    const { activeUsers, socket, account, setPerson, setChatClearedEvent, setConversationDeletedEvent, typingStates } = useContext(AccountContext);
 
     const [open, setOpen] = useState(null);
     const [isModalOpen, setModalOpen] = useState(false);
     const [showConfirmationModal, setShowConfirmationModal] = useState(false);
 
-    const isUserOnline = Boolean(activeUsers?.find((user) => user.sub === person.sub));
+    const isUserOnline = Boolean(activeUsers?.find((user) => user.sub === person?.sub));
+    const typingUsers = getTypingUsersForConversation(typingStates, conversation?._id, account?.sub);
+    const isPartnerTyping = typingUsers.length > 0;
 
     const handleIncognitoUpdate = useCallback(({ participants, isIncognito: nextIncognitoState, changedBy }) => {
+        if (!account?.sub || !person?.sub) return;
         const isCurrentConversation = participants?.includes(account.sub) && participants?.includes(person.sub);
 
         if (!isCurrentConversation) return;
@@ -216,7 +260,7 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
         const actor = changedBy === account.sub ? 'You' : person.name;
         const verb = nextIncognitoState ? 'enabled' : 'disabled';
         toast.info(`${actor} ${verb} incognito mode`);
-    }, [account.sub, person.name, person.sub, setIsIncognito]);
+    }, [account?.sub, person?.name, person?.sub, setIsIncognito]);
 
     useEffect(() => {
         const socketInstance = socket.current;
@@ -349,9 +393,24 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                 />
                 <Box sx={{ minWidth: 0 }}>
                     <Name noWrap>{person.name}</Name>
-                    <Status isOnline={isUserOnline}>
-                        {isUserOnline ? 'Online' : 'Offline'}
-                    </Status>
+                    {isPartnerTyping ? (
+                        <TypingSubtitle
+                            data-testid="typing-indicator"
+                            aria-live="polite"
+                            aria-label={`${person.name || 'Contact'} is typing`}
+                        >
+                            <span>typing</span>
+                            <TypingDots aria-hidden="true">
+                                <TypingDot delay="0s">.</TypingDot>
+                                <TypingDot delay="0.18s">.</TypingDot>
+                                <TypingDot delay="0.36s">.</TypingDot>
+                            </TypingDots>
+                        </TypingSubtitle>
+                    ) : (
+                        <Status isOnline={isUserOnline}>
+                            {isUserOnline ? 'Online' : 'Offline'}
+                        </Status>
+                    )}
                 </Box>
             </ContactTrigger>
 
