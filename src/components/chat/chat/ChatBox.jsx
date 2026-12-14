@@ -9,36 +9,52 @@ import ChatHeader from "./ChatHeader";
 import Messages from "./Messages";
 import Loader from "../../Loader/Loader";
 
-const Container = styled(Box)`
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    background-color: ${tokens.colors.chatCanvas};
-`;
+const Container = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    height: '100%',
+    display: 'flex',
+    flexDirection: 'column',
+    minHeight: 0,
+    minWidth: 0,
+    overflow: 'hidden',
+    backgroundColor: isIncognito ? tokens.incognito.canvas : tokens.colors.chatCanvas,
+    transition: tokens.transitions.base,
+}));
 
-const LoadingArea = styled(Box)`
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background-color: ${tokens.colors.chatCanvas};
-    background-image: radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px);
-    background-size: 20px 20px;
-`;
+const LoadingArea = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    flex: 1,
+    minHeight: 0,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: isIncognito ? tokens.incognito.canvas : tokens.colors.chatCanvas,
+    backgroundImage: `radial-gradient(${isIncognito ? tokens.incognito.canvasDot : 'rgba(15, 23, 42, 0.045)'} 1px, transparent 1px)`,
+    backgroundSize: '20px 20px',
+    transition: tokens.transitions.base,
+}));
 
-const ReadSyncBanner = styled(Box)`
-    background-color: ${tokens.colors.warningSoft};
-    color: ${tokens.colors.textPrimary};
-    border-bottom: 1px solid ${tokens.colors.warningBorder};
-    padding: 6px 16px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    font-size: 12.5px;
-    flex-shrink: 0;
-`;
+const ReadSyncBanner = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
+    backgroundColor: isIncognito ? tokens.incognito.bannerBg : tokens.colors.warningSoft,
+    color: isIncognito ? tokens.incognito.bannerText : tokens.colors.textPrimary,
+    borderBottom: `1px solid ${isIncognito ? tokens.incognito.bannerBorder : tokens.colors.warningBorder}`,
+    padding: '6px 16px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    fontSize: '12.5px',
+    flexShrink: 0,
+    [theme.breakpoints.down('sm')]: {
+        padding: '6px 10px',
+        gap: '8px',
+        fontSize: '12px',
+    },
+}));
 
 const ChatBox = () => {
     const { person, setPerson, account, socket, setReadConversationId, setReadSyncEvent } = useContext(AccountContext);
@@ -221,7 +237,12 @@ const ChatBox = () => {
     }, [account?.sub, conversation?._id, person?.sub, setReadConversationId, setReadSyncEvent]);
 
     return (
-        <Container>
+        <Container
+            isIncognito={isIncognito}
+            data-testid="active-chat-container"
+            data-chat-theme={isIncognito ? 'incognito' : 'normal'}
+            data-incognito={isIncognito ? 'true' : 'false'}
+        >
             <ChatHeader
                 person={person}
                 conversation={conversation}
@@ -231,7 +252,7 @@ const ChatBox = () => {
                 setIsIncognito={setIsIncognito}
             />
             {readSyncError && (
-                <ReadSyncBanner role="alert">
+                <ReadSyncBanner role="alert" isIncognito={isIncognito}>
                     <span>{readSyncError}</span>
                     {conversation?._id && (
                         <Button
@@ -239,7 +260,12 @@ const ChatBox = () => {
                             variant="text"
                             onClick={handleRetryMarkRead}
                             disabled={isRetryingReadSync}
-                            sx={{ minWidth: 'auto', fontWeight: 600, color: tokens.colors.primaryDark }}
+                            sx={{
+                                minWidth: 'auto',
+                                fontWeight: 600,
+                                color: isIncognito ? tokens.incognito.accent : tokens.colors.primaryDark,
+                                flexShrink: 0,
+                            }}
                         >
                             {isRetryingReadSync ? 'Retrying...' : 'Retry'}
                         </Button>
@@ -247,8 +273,8 @@ const ChatBox = () => {
                 </ReadSyncBanner>
             )}
             {isConversationLoading ? (
-                <LoadingArea>
-                    <Loader fill message={`Opening chat with ${person.name}...`} />
+                <LoadingArea isIncognito={isIncognito}>
+                    <Loader fill isIncognito={isIncognito} message={`Opening chat with ${person.name}...`} />
                 </LoadingArea>
             ) : (
                 <Messages

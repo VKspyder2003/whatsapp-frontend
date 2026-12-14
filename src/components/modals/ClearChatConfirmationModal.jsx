@@ -1,103 +1,67 @@
 import React from 'react';
-import {
-    Dialog,
-    DialogActions,
-    DialogContent,
-    DialogContentText,
-    Button,
-    Box,
-    styled,
-    Typography
-} from '@mui/material';
+import { DialogContentText } from '@mui/material';
 import { DeleteOutline } from '@mui/icons-material';
-import { tokens } from '../../theme/theme';
+import {
+    ConfirmActionBox,
+    ConfirmCancelButton,
+    ConfirmContentBox,
+    ConfirmDestructiveButton,
+    ConfirmDialog,
+    ConfirmDialogHeader,
+    ConfirmIconBox,
+    ConfirmTitleText
+} from './ConfirmationDialogBase';
 
-const StyledDialog = styled(Dialog)(() => ({
-    '& .MuiDialog-paper': {
-        borderRadius: tokens.radii.lg,
-        border: `1px solid ${tokens.colors.border}`,
-        boxShadow: tokens.shadows.shell,
-    }
-}));
+const ClearChatConfirmationModal = ({ open, isIncognito = false, handleClose, handleClearChat }) => {
+    const handleDialogClose = (_event, reason) => {
+        if (reason === 'backdropClick') {
+            return;
+        }
+        handleClose?.();
+    };
 
-const DialogHeader = styled(Box)`
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 20px 24px 12px;
-`;
-
-const IconBox = styled(Box)`
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 40px;
-    height: 40px;
-    background-color: ${tokens.colors.dangerSoft};
-    border: 1px solid ${tokens.colors.dangerBorder};
-    border-radius: 50%;
-    color: ${tokens.colors.danger};
-    flex-shrink: 0;
-`;
-
-const TitleText = styled(Typography)`
-    font-size: 17px;
-    font-weight: 700;
-    color: ${tokens.colors.textPrimary};
-`;
-
-const ContentBox = styled(DialogContent)`
-    padding: 4px 24px 20px;
-
-    & .MuiDialogContentText-root {
-        font-size: 14px;
-        color: ${tokens.colors.textSecondary};
-        line-height: 1.6;
-    }
-`;
-
-const ActionButtonBox = styled(DialogActions)`
-    padding: 14px 24px;
-    gap: 10px;
-    background-color: ${tokens.colors.surfaceSubtle};
-    border-top: 1px solid ${tokens.colors.borderSubtle};
-`;
-
-const ClearChatConfirmationModal = ({ open, handleClose, handleClearChat }) => {
     return (
-        <StyledDialog open={open} onClose={handleClose} fullWidth maxWidth="xs">
-            <DialogHeader>
-                <IconBox>
-                    <DeleteOutline fontSize="small" />
-                </IconBox>
-                <TitleText>Clear Chat?</TitleText>
-            </DialogHeader>
-            <ContentBox>
+        <ConfirmDialog
+            open={open}
+            onClose={handleDialogClose}
+            fullWidth
+            maxWidth="xs"
+            isIncognito={isIncognito}
+            aria-labelledby="clear-chat-dialog-title"
+        >
+            <ConfirmDialogHeader>
+                <ConfirmIconBox isIncognito={isIncognito}>
+                    <DeleteOutline sx={{ fontSize: 18 }} />
+                </ConfirmIconBox>
+                <ConfirmTitleText id="clear-chat-dialog-title" isIncognito={isIncognito}>
+                    Clear Chat?
+                </ConfirmTitleText>
+            </ConfirmDialogHeader>
+            <ConfirmContentBox isIncognito={isIncognito}>
                 <DialogContentText>
                     This will clear the messages in this chat. This action cannot be undone.
                 </DialogContentText>
-            </ContentBox>
-            <ActionButtonBox>
-                <Button
+            </ConfirmContentBox>
+            <ConfirmActionBox isIncognito={isIncognito}>
+                <ConfirmCancelButton
                     variant="outlined"
                     onClick={handleClose}
-                    sx={{
-                        borderColor: tokens.colors.border,
-                        color: tokens.colors.textPrimary,
-                        '&:hover': { backgroundColor: tokens.colors.surfaceMuted, borderColor: tokens.colors.textSubtle },
-                    }}
+                    isIncognito={isIncognito}
                 >
                     Keep Chat
-                </Button>
-                <Button
+                </ConfirmCancelButton>
+                <ConfirmDestructiveButton
                     variant="contained"
                     color="error"
-                    onClick={() => { handleClearChat(); handleClose(); }}
+                    onClick={() => {
+                        handleClearChat();
+                        handleClose();
+                    }}
                 >
                     Clear Chat
-                </Button>
-            </ActionButtonBox>
-        </StyledDialog>
+                </ConfirmDestructiveButton>
+            </ConfirmActionBox>
+        </ConfirmDialog>
     );
 };
 

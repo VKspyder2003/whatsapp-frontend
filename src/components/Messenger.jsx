@@ -11,8 +11,10 @@ import Loader from './Loader/Loader';
 const Container = styled(Box)`
   position: relative;
   width: 100%;
-  min-height: 100vh;
+  height: 100%;
+  height: 100svh;
   height: 100dvh;
+  min-height: 0;
   background-color: ${tokens.colors.appBg};
   display: flex;
   align-items: center;

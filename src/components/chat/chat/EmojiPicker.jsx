@@ -9,22 +9,31 @@ const EMOJIS = [
     "❤️", "🔥", "🎉", "✨", "💯", "✅", "🤝", "🚀"
 ];
 
-const PickerHeader = styled(Box)`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 8px 10px 4px 14px;
-    border-bottom: 1px solid ${tokens.colors.borderSubtle};
-`;
+const PickerHeader = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: '8px 10px 4px 14px',
+    borderBottom: `1px solid ${isIncognito ? tokens.incognito.menuBorder : tokens.colors.borderSubtle}`,
+}));
 
-const EmojiGrid = styled(Box)`
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: 2px;
-    padding: 8px;
-`;
+const EmojiGrid = styled(Box)(({ theme }) => ({
+    display: 'grid',
+    gridTemplateColumns: 'repeat(8, minmax(0, 1fr))',
+    gap: '2px',
+    padding: '8px',
+    width: 'min(296px, calc(100vw - 24px))',
+    [theme.breakpoints.down('sm')]: {
+        gridTemplateColumns: 'repeat(6, minmax(0, 1fr))',
+        width: 'min(264px, calc(100vw - 24px))',
+    },
+}));
 
-const EmojiButton = styled('button')({
+const EmojiButton = styled('button', {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
     border: 'none',
     background: 'transparent',
     borderRadius: tokens.radii.sm,
@@ -38,12 +47,12 @@ const EmojiButton = styled('button')({
     transition: tokens.transitions.fast,
 
     '&:hover': {
-        backgroundColor: tokens.colors.surfaceMuted,
+        backgroundColor: isIncognito ? tokens.incognito.menuHover : tokens.colors.surfaceMuted,
         transform: 'scale(1.1)',
     },
-});
+}));
 
-const EmojiPicker = ({ anchorEl, onSelect, onClose }) => {
+const EmojiPicker = ({ anchorEl, onSelect, onClose, isIncognito = false }) => {
     return (
         <Popover
             open={Boolean(anchorEl)}
@@ -55,17 +64,30 @@ const EmojiPicker = ({ anchorEl, onSelect, onClose }) => {
                 elevation: 0,
                 sx: {
                     mb: 1,
+                    maxWidth: 'calc(100vw - 24px)',
                     borderRadius: tokens.radii.md,
-                    border: `1px solid ${tokens.colors.border}`,
+                    backgroundColor: isIncognito ? tokens.incognito.menuBg : tokens.colors.surface,
+                    border: `1px solid ${isIncognito ? tokens.incognito.menuBorder : tokens.colors.border}`,
                     boxShadow: tokens.shadows.popover,
                 },
             }}
         >
-            <PickerHeader>
-                <Typography sx={{ fontSize: '12px', fontWeight: 600, color: tokens.colors.textSecondary }}>
+            <PickerHeader isIncognito={isIncognito}>
+                <Typography
+                    sx={{
+                        fontSize: '12px',
+                        fontWeight: 600,
+                        color: isIncognito ? tokens.incognito.textSecondary : tokens.colors.textSecondary,
+                    }}
+                >
                     Emojis
                 </Typography>
-                <IconButton size="small" aria-label="Close emoji picker" onClick={onClose} sx={{ p: 0.4 }}>
+                <IconButton
+                    size="small"
+                    aria-label="Close emoji picker"
+                    onClick={onClose}
+                    sx={{ p: 0.4, color: isIncognito ? tokens.incognito.textSecondary : tokens.colors.textSecondary }}
+                >
                     <Close sx={{ fontSize: 16 }} />
                 </IconButton>
             </PickerHeader>
@@ -74,6 +96,7 @@ const EmojiPicker = ({ anchorEl, onSelect, onClose }) => {
                     <EmojiButton
                         key={emoji}
                         type="button"
+                        isIncognito={isIncognito}
                         onClick={() => onSelect(emoji)}
                     >
                         {emoji}

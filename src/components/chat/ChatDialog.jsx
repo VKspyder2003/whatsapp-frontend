@@ -10,27 +10,31 @@ import { tokens } from '../../theme/theme';
 
 const EmptyChat = lazy(() => import('./chat/EmptyChat'));
 
-const Shell = styled(Paper)(({ theme }) => ({
-    position: 'relative',
-    zIndex: 1,
-    display: 'flex',
-    width: 'calc(100% - 32px)',
-    maxWidth: '1540px',
-    height: 'calc(100dvh - 32px)',
-    borderRadius: tokens.radii.lg,
-    overflow: 'hidden',
-    backgroundColor: tokens.colors.surface,
-    boxShadow: tokens.shadows.shell,
-    border: `1px solid ${tokens.colors.border}`,
-    [theme.breakpoints.down('lg')]: {
-        width: '100%',
-        maxWidth: '100%',
-        height: '100dvh',
-        borderRadius: 0,
-        border: 'none',
-        boxShadow: 'none',
-    },
-}));
+const Shell = styled(Paper)(({ theme }) => `
+    position: relative;
+    z-index: 1;
+    display: flex;
+    width: calc(100% - 32px);
+    max-width: 1540px;
+    height: calc(100% - 32px);
+    height: calc(100svh - 32px);
+    height: calc(100dvh - 32px);
+    min-height: 0;
+    border-radius: ${tokens.radii.lg};
+    overflow: hidden;
+    background-color: ${tokens.colors.surface};
+    box-shadow: ${tokens.shadows.shell};
+    border: 1px solid ${tokens.colors.border};
+
+    ${theme.breakpoints.down('lg')} {
+        width: 100%;
+        max-width: 100%;
+        height: 100%;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+    }
+`);
 
 const LeftComponent = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'hasActiveChat',
@@ -49,6 +53,7 @@ const LeftComponent = styled(Box, {
     [theme.breakpoints.down('md')]: {
         width: '100%',
         borderRight: 'none',
+        overflow: 'hidden',
         display: hasActiveChat ? 'none' : 'flex',
     },
 }));
@@ -65,6 +70,7 @@ const RightComponent = styled(Box, {
     backgroundColor: tokens.colors.chatCanvas,
     [theme.breakpoints.down('md')]: {
         width: '100%',
+        overflow: 'hidden',
         display: hasActiveChat ? 'flex' : 'none',
     },
 }));

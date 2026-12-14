@@ -31,48 +31,64 @@ import Message from "./Message";
 import NewChat from "./NewChat";
 import DeleteMessageConfirmationModal from "../../modals/DeleteMessageConfirmationModal";
 
-const Wrapper = styled(Box)`
-    background-color: ${tokens.colors.chatCanvas};
-    background-image: radial-gradient(rgba(15, 23, 42, 0.045) 1px, transparent 1px);
-    background-size: 20px 20px;
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-`;
+const Wrapper = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    backgroundColor: isIncognito ? tokens.incognito.canvas : tokens.colors.chatCanvas,
+    backgroundImage: `radial-gradient(${isIncognito ? tokens.incognito.canvasDot : 'rgba(15, 23, 42, 0.045)'} 1px, transparent 1px)`,
+    backgroundSize: '20px 20px',
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    overflow: 'hidden',
+    display: 'flex',
+    flexDirection: 'column',
+    transition: tokens.transitions.base,
+}));
 
-const IncognitoBanner = styled(Box)`
-    background-color: ${tokens.colors.incognitoBg};
-    color: ${tokens.colors.incognitoText};
-    padding: 7px 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    font-size: 12.5px;
-    font-weight: 500;
-    flex-shrink: 0;
-`;
+const IncognitoBanner = styled(Box)(({ theme }) => ({
+    backgroundColor: tokens.incognito.bannerBg,
+    color: tokens.incognito.bannerText,
+    borderBottom: `1px solid ${tokens.incognito.bannerBorder}`,
+    padding: '7px 16px',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '8px',
+    fontSize: '12.5px',
+    fontWeight: 500,
+    lineHeight: 1.35,
+    textAlign: 'center',
+    flexShrink: 0,
+    [theme.breakpoints.down('sm')]: {
+        padding: '6px 10px',
+        gap: '6px',
+        fontSize: '11.5px',
+    },
+}));
 
 const Component = styled(Box)(({ theme }) => ({
     flex: 1,
     minHeight: 0,
     overflowY: 'auto',
+    overflowX: 'hidden',
+    overscrollBehavior: 'contain',
     padding: '18px 44px 22px',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     [theme.breakpoints.down('md')]: {
-        padding: '16px 20px 18px',
+        padding: '14px 18px 16px',
     },
     [theme.breakpoints.down('sm')]: {
-        padding: '14px 12px 16px',
+        padding: '12px 10px 14px',
     },
 }));
 
 const MessagesInner = styled(Box)`
     width: 100%;
     max-width: 920px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -82,6 +98,7 @@ const Container = styled(Box, {
     shouldForwardProp: (prop) => prop !== 'isOwn'
 })(({ isOwn }) => ({
     width: '100%',
+    minWidth: 0,
     display: 'flex',
     justifyContent: isOwn ? 'flex-end' : 'flex-start',
     alignItems: 'flex-start'
@@ -94,16 +111,18 @@ const DateSeparator = styled(Box)`
     margin: 14px 0 8px;
 `;
 
-const DateBadge = styled(Typography)`
-    background-color: rgba(255, 255, 255, 0.92);
-    color: ${tokens.colors.textSecondary};
-    border: 1px solid ${tokens.colors.border};
-    box-shadow: ${tokens.shadows.xs};
-    border-radius: ${tokens.radii.pill};
-    padding: 3px 12px;
-    font-size: 11.5px;
-    font-weight: 600;
-`;
+const DateBadge = styled(Typography, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    backgroundColor: isIncognito ? tokens.incognito.dateBadgeBg : 'rgba(255, 255, 255, 0.92)',
+    color: isIncognito ? tokens.incognito.textSecondary : tokens.colors.textSecondary,
+    border: `1px solid ${isIncognito ? tokens.incognito.dateBadgeBorder : tokens.colors.border}`,
+    boxShadow: tokens.shadows.xs,
+    borderRadius: tokens.radii.pill,
+    padding: '3px 12px',
+    fontSize: '11.5px',
+    fontWeight: 600,
+}));
 
 const Messages = ({ person, conversation, messages, setMessages, isIncognito }) => {
     const [value, setValue] = useState('');
@@ -622,7 +641,7 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             if (currentDate !== lastDate) {
                 result.push(
                     <DateSeparator key={`date-${currentDate}`}>
-                        <DateBadge variant="caption">
+                        <DateBadge variant="caption" isIncognito={isIncognito}>
                             {getDateSeparator(message.createdAt)}
                         </DateBadge>
                     </DateSeparator>
@@ -648,25 +667,29 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     };
 
     return (
-        <Wrapper>
+        <Wrapper
+            isIncognito={isIncognito}
+            data-testid="messages-wrapper"
+            data-chat-theme={isIncognito ? 'incognito' : 'normal'}
+        >
             {isIncognito && (
-                <IncognitoBanner>
-                    <VisibilityOff sx={{ fontSize: 15 }} />
-                    <span>Incognito mode is on — messages here will not be saved to chat history.</span>
+                <IncognitoBanner data-testid="incognito-banner" role="status">
+                    <VisibilityOff sx={{ fontSize: 15, color: tokens.incognito.accent, flexShrink: 0 }} />
+                    <span>Incognito mode is on. Messages in this conversation are temporary.</span>
                 </IncognitoBanner>
             )}
             {isLoading ? (
                 <Box style={{ flex: 1, minHeight: 0, display: "flex" }}>
-                    <Loader fill message={`Loading messages with ${person.name}...`} />
+                    <Loader fill isIncognito={isIncognito} message={`Loading messages with ${person.name}...`} />
                 </Box>
             ) : messages.length > 0 ? (
-                <Component>
+                <Component data-testid="messages-scroll-container">
                     <MessagesInner>
                         {renderMessagesWithDateSeparators()}
                     </MessagesInner>
                 </Component>
             ) : (
-                <NewChat />
+                <NewChat isIncognito={isIncognito} />
             )}
             <Footer
                 sendText={sendText}
@@ -679,10 +702,12 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
                 isSending={isSending}
                 sendError={sendError}
                 onClearSendError={() => setSendError('')}
+                isIncognito={isIncognito}
             />
             <DeleteMessageConfirmationModal
                 open={Boolean(pendingDeleteForEveryone)}
                 isSubmitting={isDeletingMessage}
+                isIncognito={isIncognito}
                 onCancel={() => setPendingDeleteForEveryone(null)}
                 onConfirm={() => {
                     if (pendingDeleteForEveryone) {

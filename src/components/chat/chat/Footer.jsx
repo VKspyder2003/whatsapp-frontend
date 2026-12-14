@@ -7,142 +7,179 @@ import { tokens } from "../../../theme/theme";
 
 import EmojiPicker from "./EmojiPicker";
 
-const Container = styled(Box)(({ theme }) => ({
-    minHeight: '68px',
-    backgroundColor: tokens.colors.surface,
+const Container = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
+    minHeight: '66px',
+    backgroundColor: isIncognito ? tokens.incognito.composerBg : tokens.colors.surface,
     width: '100%',
     boxSizing: 'border-box',
     display: 'flex',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
-    padding: '12px 18px',
+    padding: '10px 18px calc(10px + env(safe-area-inset-bottom, 0px))',
     gap: '10px',
-    borderTop: `1px solid ${tokens.colors.border}`,
+    flexShrink: 0,
+    borderTop: `1px solid ${isIncognito ? tokens.incognito.composerBorder : tokens.colors.border}`,
+    transition: tokens.transitions.base,
     [theme.breakpoints.down('sm')]: {
-        padding: '10px 10px',
-        gap: '6px',
+        minHeight: '56px',
+        padding: '8px 8px calc(8px + env(safe-area-inset-bottom, 0px))',
+        gap: '4px',
     },
 }));
 
-const InputContainer = styled(Box)`
-    display: flex;
-    align-items: flex-end;
-    gap: 8px;
-    flex: 1;
-    min-width: 0;
-`;
+const InputContainer = styled(Box)(({ theme }) => ({
+    display: 'flex',
+    alignItems: 'flex-end',
+    gap: '8px',
+    flex: 1,
+    minWidth: 0,
+    [theme.breakpoints.down('sm')]: {
+        gap: '4px',
+    },
+}));
 
-const Search = styled(Box)`
-    border-radius: ${tokens.radii.lg};
-    background-color: ${tokens.colors.surfaceMuted};
-    flex: 1;
-    min-width: 0;
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    border: 1.5px solid transparent;
-    transition: ${tokens.transitions.fast};
+const Search = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    borderRadius: tokens.radii.lg,
+    backgroundColor: isIncognito ? tokens.incognito.inputBg : tokens.colors.surfaceMuted,
+    flex: 1,
+    minWidth: 0,
+    position: 'relative',
+    display: 'flex',
+    flexDirection: 'column',
+    border: `1.5px solid ${isIncognito ? tokens.incognito.inputBorder : 'transparent'}`,
+    transition: tokens.transitions.fast,
 
-    &:hover {
-        background-color: #EBEEF3;
-    }
+    '&:hover': {
+        backgroundColor: isIncognito ? tokens.incognito.inputHoverBg : '#EBEEF3',
+    },
 
-    &:focus-within {
-        background-color: ${tokens.colors.surface};
-        border-color: ${tokens.colors.primary};
-        box-shadow: 0 0 0 3px rgba(13, 122, 111, 0.10);
-    }
-`;
+    '&:focus-within': {
+        backgroundColor: isIncognito ? tokens.incognito.inputFocusBg : tokens.colors.surface,
+        borderColor: isIncognito ? tokens.incognito.inputFocusBorder : tokens.colors.primary,
+        boxShadow: isIncognito
+            ? `0 0 0 3px ${tokens.incognito.inputFocusRing}`
+            : '0 0 0 3px rgba(13, 122, 111, 0.10)',
+    },
+}));
 
-const InputField = styled(InputBase)`
-    width: 100%;
-    padding: 8px 16px;
-    font-size: 14px;
-    color: ${tokens.colors.textPrimary};
+const InputField = styled(InputBase, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
+    width: '100%',
+    padding: '8px 16px',
+    fontSize: '14px',
+    color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
+    [theme.breakpoints.down('sm')]: {
+        padding: '6px 10px',
+    },
 
-    & .MuiInputBase-input {
-        padding: 2px 0;
-        line-height: 1.45;
+    '& .MuiInputBase-input': {
+        padding: '2px 0',
+        lineHeight: 1.45,
 
-        &::placeholder {
-            color: ${tokens.colors.textMuted};
-            opacity: 1;
-        }
-    }
-`;
+        '&::placeholder': {
+            color: isIncognito ? tokens.incognito.textMuted : tokens.colors.textMuted,
+            opacity: 1,
+        },
+    },
+}));
 
-const HelperText = styled(Typography)`
-    font-size: 12px;
-    color: ${tokens.colors.danger};
-    margin: 0 14px 8px;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-`;
+const HelperText = styled(Typography, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    fontSize: '12px',
+    color: isIncognito ? tokens.incognito.danger : tokens.colors.danger,
+    margin: '0 14px 8px',
+    display: 'flex',
+    alignItems: 'center',
+    gap: '6px',
+}));
 
-const FileInfo = styled(Box)`
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 8px 10px;
-    margin: 8px 8px 2px;
-    background-color: ${tokens.colors.surface};
-    border: 1px solid ${tokens.colors.border};
-    border-radius: ${tokens.radii.md};
-    gap: 10px;
-`;
+const FileInfo = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: '8px 10px',
+    margin: '8px 8px 2px',
+    backgroundColor: isIncognito ? tokens.incognito.headerBg : tokens.colors.surface,
+    border: `1px solid ${isIncognito ? tokens.incognito.menuBorder : tokens.colors.border}`,
+    borderRadius: tokens.radii.md,
+    gap: '10px',
+}));
 
-const PreviewThumb = styled('img')({
+const PreviewThumb = styled('img', {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
     width: 36,
     height: 36,
     borderRadius: '8px',
     objectFit: 'cover',
     flexShrink: 0,
-    border: `1px solid ${tokens.colors.border}`,
-});
+    border: `1px solid ${isIncognito ? tokens.incognito.menuBorder : tokens.colors.border}`,
+}));
 
-const AttachmentIconBox = styled(Box)`
-    width: 36px;
-    height: 36px;
-    border-radius: 8px;
-    background-color: ${tokens.colors.surfaceMuted};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-`;
+const AttachmentIconBox = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    width: '36px',
+    height: '36px',
+    borderRadius: '8px',
+    backgroundColor: isIncognito ? tokens.incognito.inputBg : tokens.colors.surfaceMuted,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+}));
 
-const ActionButton = styled(IconButton)`
-    width: 38px;
-    height: 38px;
-    flex-shrink: 0;
-    color: ${tokens.colors.textSecondary};
-    transition: ${tokens.transitions.fast};
+const ActionButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
+    width: 38,
+    height: 38,
+    flexShrink: 0,
+    color: isIncognito ? tokens.incognito.textSecondary : tokens.colors.textSecondary,
+    transition: tokens.transitions.fast,
+    [theme.breakpoints.down('sm')]: {
+        width: 34,
+        height: 34,
+    },
 
-    &:hover {
-        background-color: ${tokens.colors.surfaceMuted};
-        color: ${tokens.colors.primary};
-    }
-`;
+    '&:hover': {
+        backgroundColor: isIncognito ? tokens.incognito.accentSoft : tokens.colors.surfaceMuted,
+        color: isIncognito ? tokens.incognito.accent : tokens.colors.primary,
+    },
+}));
 
-const SendButton = styled(IconButton)`
-    width: 38px;
-    height: 38px;
-    flex-shrink: 0;
-    background-color: ${tokens.colors.primary};
-    color: #FFFFFF;
-    transition: ${tokens.transitions.fast};
+const SendButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
+    width: 38,
+    height: 38,
+    flexShrink: 0,
+    backgroundColor: isIncognito ? tokens.incognito.bubbleOutgoing : tokens.colors.primary,
+    color: '#FFFFFF',
+    transition: tokens.transitions.fast,
+    [theme.breakpoints.down('sm')]: {
+        width: 34,
+        height: 34,
+    },
 
-    &:hover:not(:disabled) {
-        background-color: ${tokens.colors.primaryDark};
-    }
+    '&:hover:not(:disabled)': {
+        backgroundColor: isIncognito ? tokens.incognito.accentStrong : tokens.colors.primaryDark,
+    },
 
-    &:disabled {
-        background-color: ${tokens.colors.surfaceMuted};
-        color: ${tokens.colors.textSubtle};
-        cursor: not-allowed;
-    }
-`;
+    '&:disabled': {
+        backgroundColor: isIncognito ? tokens.incognito.inputBg : tokens.colors.surfaceMuted,
+        color: isIncognito ? 'rgba(195, 189, 211, 0.45)' : tokens.colors.textSubtle,
+        cursor: 'not-allowed',
+    },
+}));
 
 const Footer = ({
     sendText,
@@ -154,7 +191,8 @@ const Footer = ({
     isUploading = false,
     isSending = false,
     sendError = '',
-    onClearSendError
+    onClearSendError,
+    isIncognito = false
 }) => {
     const [emojiAnchorEl, setEmojiAnchorEl] = useState(null);
     const [fileError, setFileError] = useState('');
@@ -238,7 +276,11 @@ const Footer = ({
     };
 
     return (
-        <Container>
+        <Container
+            isIncognito={isIncognito}
+            data-testid="chat-composer"
+            data-chat-theme={isIncognito ? 'incognito' : 'normal'}
+        >
             <InputContainer>
                 <Tooltip title="Add emoji" arrow>
                     <ActionButton
@@ -246,7 +288,13 @@ const Footer = ({
                         aria-label="Add emoji"
                         onClick={handleEmojiClick}
                         disabled={isBusy}
-                        sx={emojiAnchorEl ? { color: tokens.colors.primary, backgroundColor: tokens.colors.primarySoft } : undefined}
+                        isIncognito={isIncognito}
+                        sx={emojiAnchorEl
+                            ? {
+                                color: isIncognito ? tokens.incognito.accent : tokens.colors.primary,
+                                backgroundColor: isIncognito ? tokens.incognito.accentSoft : tokens.colors.primarySoft,
+                            }
+                            : undefined}
                     >
                         <EmojiEmotionsOutlined fontSize="small" />
                     </ActionButton>
@@ -258,6 +306,7 @@ const Footer = ({
                         component="label"
                         aria-label="Attach file"
                         disabled={isBusy}
+                        isIncognito={isIncognito}
                     >
                         <AttachFile fontSize="small" />
                         <input
@@ -271,24 +320,25 @@ const Footer = ({
                     </ActionButton>
                 </Tooltip>
 
-                <Search>
+                <Search isIncognito={isIncognito}>
                     {file && (
-                        <FileInfo data-testid="composer-attachment-preview">
+                        <FileInfo data-testid="composer-attachment-preview" isIncognito={isIncognito}>
                             <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.25, minWidth: 0, flex: 1 }}>
                                 {isImage && localPreviewUrl && !previewError ? (
                                     <PreviewThumb
                                         src={localPreviewUrl}
                                         alt={file.name}
+                                        isIncognito={isIncognito}
                                         onError={() => setPreviewError(true)}
                                     />
                                 ) : (
-                                    <AttachmentIconBox>
+                                    <AttachmentIconBox isIncognito={isIncognito}>
                                         {isPdf ? (
-                                            <PictureAsPdf sx={{ fontSize: 20, color: tokens.colors.danger }} />
+                                            <PictureAsPdf sx={{ fontSize: 20, color: isIncognito ? tokens.incognito.danger : tokens.colors.danger }} />
                                         ) : isImage ? (
-                                            <ImageOutlined sx={{ fontSize: 20, color: tokens.colors.primary }} />
+                                            <ImageOutlined sx={{ fontSize: 20, color: isIncognito ? tokens.incognito.accent : tokens.colors.primary }} />
                                         ) : (
-                                            <InsertDriveFile sx={{ fontSize: 20, color: tokens.colors.primary }} />
+                                            <InsertDriveFile sx={{ fontSize: 20, color: isIncognito ? tokens.incognito.accent : tokens.colors.primary }} />
                                         )}
                                     </AttachmentIconBox>
                                 )}
@@ -300,7 +350,7 @@ const Footer = ({
                                         title={file.name}
                                         sx={{
                                             display: 'block',
-                                            color: tokens.colors.textPrimary,
+                                            color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
                                             fontSize: '12.5px',
                                             fontWeight: 600
                                         }}
@@ -309,7 +359,11 @@ const Footer = ({
                                     </Typography>
                                     <Typography
                                         variant="caption"
-                                        sx={{ display: 'block', color: tokens.colors.textMuted, fontSize: '11px' }}
+                                        sx={{
+                                            display: 'block',
+                                            color: isIncognito ? tokens.incognito.textMuted : tokens.colors.textMuted,
+                                            fontSize: '11px'
+                                        }}
                                     >
                                         {isUploading
                                             ? 'Uploading attachment...'
@@ -321,7 +375,7 @@ const Footer = ({
                                     </Typography>
                                 </Box>
 
-                                {isBusy && <CircularProgress size={16} />}
+                                {isBusy && <CircularProgress size={16} sx={isIncognito ? { color: tokens.incognito.accent } : undefined} />}
                             </Box>
 
                             <IconButton
@@ -329,7 +383,7 @@ const Footer = ({
                                 aria-label="Remove attachment"
                                 onClick={handleRemoveAttachment}
                                 disabled={isBusy}
-                                sx={{ p: 0.4, color: tokens.colors.textMuted }}
+                                sx={{ p: 0.4, color: isIncognito ? tokens.incognito.textMuted : tokens.colors.textMuted }}
                             >
                                 <Close sx={{ fontSize: 16 }} />
                             </IconButton>
@@ -337,7 +391,14 @@ const Footer = ({
                     )}
 
                     <InputField
-                        placeholder={file ? "Add a caption (optional)..." : "Type a message..."}
+                        isIncognito={isIncognito}
+                        placeholder={
+                            file
+                                ? "Add a caption (optional)..."
+                                : isIncognito
+                                    ? "Type an incognito message..."
+                                    : "Type a message..."
+                        }
                         onChange={(e) => {
                             setValue(e.target.value);
                             if (sendError && onClearSendError) {
@@ -352,6 +413,7 @@ const Footer = ({
 
                     <EmojiPicker
                         anchorEl={emojiAnchorEl}
+                        isIncognito={isIncognito}
                         onSelect={(emoji) => {
                             setValue(value + emoji);
                         }}
@@ -359,13 +421,13 @@ const Footer = ({
                     />
 
                     {fileError && (
-                        <HelperText role="alert">
+                        <HelperText role="alert" isIncognito={isIncognito}>
                             <ErrorOutline fontSize="small" />
                             <span>{fileError}</span>
                         </HelperText>
                     )}
                     {!fileError && sendError && (
-                        <HelperText role="alert">
+                        <HelperText role="alert" isIncognito={isIncognito}>
                             <ErrorOutline fontSize="small" />
                             <span>{sendError}</span>
                         </HelperText>
@@ -379,6 +441,7 @@ const Footer = ({
                         onClick={handleSend}
                         disabled={!canSend}
                         size="small"
+                        isIncognito={isIncognito}
                         aria-label="Send message"
                     >
                         <Send sx={{ fontSize: 18 }} />

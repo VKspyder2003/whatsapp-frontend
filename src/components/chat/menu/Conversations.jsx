@@ -22,7 +22,8 @@ const Component = styled(Box)`
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 6px 0 12px;
+    overscroll-behavior: contain;
+    padding: 6px 0 calc(12px + env(safe-area-inset-bottom, 0px));
     background-color: ${tokens.colors.surface};
 `;
 

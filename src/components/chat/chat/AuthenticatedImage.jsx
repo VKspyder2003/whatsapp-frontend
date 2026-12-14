@@ -5,17 +5,19 @@ import { AccountContext } from '../../../context/AccountProvider';
 import { fetchAuthenticatedMediaBlob } from '../../../utils/common-utils';
 import { tokens } from '../../../theme/theme';
 
-const LoadingPlaceholder = styled(Box)`
-    width: min(280px, 65vw);
-    max-width: 100%;
-    height: 180px;
-    border-radius: 10px;
-    border: 1px solid ${tokens.colors.border};
-    background-color: ${tokens.colors.surfaceMuted};
-    display: flex;
-    align-items: center;
-    justify-content: center;
-`;
+const LoadingPlaceholder = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    width: 'min(280px, 65vw)',
+    maxWidth: '100%',
+    height: '180px',
+    borderRadius: '10px',
+    border: `1px solid ${isIncognito ? tokens.incognito.cardBorder : tokens.colors.border}`,
+    backgroundColor: isIncognito ? tokens.incognito.cardBg : tokens.colors.surfaceMuted,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+}));
 
 export const useAuthenticatedImage = (src, onError) => {
     const context = useContext(AccountContext);
@@ -87,13 +89,13 @@ export const useAuthenticatedImage = (src, onError) => {
     return { objectUrl, status };
 };
 
-const AuthenticatedImage = ({ src, alt, onError, ImageComponent = 'img', ...rest }) => {
+const AuthenticatedImage = ({ src, alt, onError, ImageComponent = 'img', isIncognito = false, ...rest }) => {
     const { objectUrl, status } = useAuthenticatedImage(src, onError);
 
     if (status === 'loading') {
         return (
-            <LoadingPlaceholder role="status" aria-label={`Loading ${alt || 'image'}`}>
-                <CircularProgress size={22} sx={{ color: tokens.colors.primary }} />
+            <LoadingPlaceholder isIncognito={isIncognito} role="status" aria-label={`Loading ${alt || 'image'}`}>
+                <CircularProgress size={22} sx={{ color: isIncognito ? tokens.incognito.accent : tokens.colors.primary }} />
             </LoadingPlaceholder>
         );
     }
@@ -108,7 +110,7 @@ const AuthenticatedImage = ({ src, alt, onError, ImageComponent = 'img', ...rest
             src={objectUrl}
             alt={alt}
             onError={onError}
-            {...rest}
+            {...(typeof ImageComponent === 'string' ? rest : { ...rest, isIncognito })}
         />
     );
 };

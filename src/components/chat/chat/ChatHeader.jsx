@@ -38,67 +38,90 @@ import ClearChatConfirmationModal from "../../modals/ClearChatConfirmationModal"
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 
-const Header = styled(Box)(({ theme }) => ({
+const Header = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
     height: tokens.layout.headerHeight,
     minHeight: tokens.layout.headerHeight,
-    backgroundColor: tokens.colors.surface,
+    backgroundColor: isIncognito ? tokens.incognito.headerBg : tokens.colors.surface,
     display: 'flex',
     padding: '0 16px',
     alignItems: 'center',
     gap: '10px',
-    borderBottom: `1px solid ${tokens.colors.border}`,
+    borderBottom: `1px solid ${isIncognito ? tokens.incognito.headerBorder : tokens.colors.border}`,
     boxShadow: tokens.shadows.xs,
+    flexShrink: 0,
     zIndex: 2,
-    [theme.breakpoints.down('sm')]: {
-        padding: '0 10px',
+    transition: tokens.transitions.base,
+    [theme.breakpoints.down('md')]: {
+        height: 'calc(56px + env(safe-area-inset-top, 0px))',
+        minHeight: '56px',
+        padding: 'env(safe-area-inset-top, 0px) 8px 0 6px',
         gap: '6px',
     },
 }));
 
-const BackButton = styled(IconButton)(({ theme }) => ({
+const BackButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
     display: 'none',
-    width: 36,
-    height: 36,
-    color: tokens.colors.textSecondary,
+    width: 34,
+    height: 34,
+    flexShrink: 0,
+    color: isIncognito ? tokens.incognito.textSecondary : tokens.colors.textSecondary,
     [theme.breakpoints.down('md')]: {
         display: 'inline-flex',
     },
     '&:hover': {
-        backgroundColor: tokens.colors.surfaceMuted,
-        color: tokens.colors.textPrimary,
+        backgroundColor: isIncognito ? tokens.incognito.menuHover : tokens.colors.surfaceMuted,
+        color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
     },
 }));
 
-const ContactTrigger = styled(Box)`
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-    cursor: pointer;
-    padding: 4px 8px 4px 4px;
-    border-radius: ${tokens.radii.md};
-    transition: ${tokens.transitions.fast};
+const ContactTrigger = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: '12px',
+    minWidth: 0,
+    flex: 1,
+    cursor: 'pointer',
+    padding: '4px 8px 4px 4px',
+    borderRadius: tokens.radii.md,
+    transition: tokens.transitions.fast,
+    '&:hover': {
+        backgroundColor: isIncognito ? tokens.incognito.menuHover : tokens.colors.surfaceMuted,
+    },
+    [theme.breakpoints.down('sm')]: {
+        gap: '8px',
+        padding: '4px',
+    },
+}));
 
-    &:hover {
-        background-color: ${tokens.colors.surfaceMuted};
-    }
-`;
-
-const Image = styled('img')({
+const Image = styled('img', {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
     width: 40,
     height: 40,
     objectFit: 'cover',
     borderRadius: '50%',
     flexShrink: 0,
-    border: `1px solid ${tokens.colors.border}`,
-});
+    border: `1px solid ${isIncognito ? tokens.incognito.headerBorder : tokens.colors.border}`,
+    [theme.breakpoints.down('sm')]: {
+        width: 36,
+        height: 36,
+    },
+}));
 
-const Name = styled(Typography)`
-    font-size: 15px;
-    font-weight: 600;
-    color: ${tokens.colors.textPrimary};
-    line-height: 1.25;
-`;
+const Name = styled(Typography, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    fontSize: '15px',
+    fontWeight: 600,
+    color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
+    lineHeight: 1.25,
+}));
 
 const typingDotBounce = keyframes`
     0%, 60%, 100% {
@@ -112,10 +135,12 @@ const typingDotBounce = keyframes`
 `;
 
 const Status = styled(Typography, {
-    shouldForwardProp: (prop) => prop !== 'isOnline'
-})(({ isOnline }) => ({
+    shouldForwardProp: (prop) => prop !== 'isOnline' && prop !== 'isIncognito'
+})(({ isOnline, isIncognito }) => ({
     fontSize: '12px',
-    color: isOnline ? tokens.colors.primary : tokens.colors.textMuted,
+    color: isIncognito
+        ? (isOnline ? tokens.incognito.accent : tokens.incognito.textSecondary)
+        : (isOnline ? tokens.colors.primary : tokens.colors.textMuted),
     fontWeight: 500,
     display: 'flex',
     alignItems: 'center',
@@ -135,15 +160,17 @@ const Status = styled(Typography, {
     })
 }));
 
-const TypingSubtitle = styled(Box)`
-    font-size: 12px;
-    color: ${tokens.colors.primary};
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    line-height: 1.25;
-    min-height: 16px;
-`;
+const TypingSubtitle = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    fontSize: '12px',
+    color: isIncognito ? tokens.incognito.accent : tokens.colors.primary,
+    fontWeight: 600,
+    display: 'flex',
+    alignItems: 'center',
+    lineHeight: 1.25,
+    minHeight: '16px',
+}));
 
 const TypingDots = styled('span')`
     display: inline-flex;
@@ -162,75 +189,94 @@ const TypingDot = styled('span', {
     },
 }));
 
-const RightContainer = styled(Box)`
-    margin-left: auto;
-    display: flex;
-    gap: 6px;
-    align-items: center;
-    flex-shrink: 0;
-`;
-
-const HeaderIconButton = styled(IconButton, {
-    shouldForwardProp: (prop) => prop !== 'active'
-})(({ active }) => ({
-    width: 36,
-    height: 36,
-    color: active ? tokens.colors.primary : tokens.colors.textSecondary,
-    backgroundColor: active ? tokens.colors.primarySoft : 'transparent',
-    transition: tokens.transitions.fast,
-
-    '&:hover': {
-        backgroundColor: active ? '#D5ECE7' : tokens.colors.surfaceMuted,
-        color: active ? tokens.colors.primaryDark : tokens.colors.textPrimary,
+const RightContainer = styled(Box)(({ theme }) => ({
+    marginLeft: 'auto',
+    display: 'flex',
+    gap: '6px',
+    alignItems: 'center',
+    flexShrink: 0,
+    [theme.breakpoints.down('sm')]: {
+        gap: '2px',
     },
 }));
 
-const StyledMenu = styled(Menu)(() => ({
+const HeaderIconButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'active' && prop !== 'isIncognito',
+})(({ active, isIncognito }) => ({
+    width: 36,
+    height: 36,
+    color: isIncognito
+        ? (active ? tokens.incognito.accent : tokens.incognito.textSecondary)
+        : (active ? tokens.colors.primary : tokens.colors.textSecondary),
+    backgroundColor: isIncognito
+        ? (active ? tokens.incognito.accentSoft : 'transparent')
+        : (active ? tokens.colors.primarySoft : 'transparent'),
+    transition: tokens.transitions.fast,
+
+    '&:hover': {
+        backgroundColor: isIncognito
+            ? tokens.incognito.menuHover
+            : (active ? '#D5ECE7' : tokens.colors.surfaceMuted),
+        color: isIncognito
+            ? tokens.incognito.textPrimary
+            : (active ? tokens.colors.primaryDark : tokens.colors.textPrimary),
+    },
+}));
+
+const StyledMenu = styled(Menu, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
     '& .MuiPaper-root': {
         borderRadius: tokens.radii.md,
-        border: `1px solid ${tokens.colors.border}`,
+        backgroundColor: isIncognito ? tokens.incognito.menuBg : tokens.colors.surface,
+        border: `1px solid ${isIncognito ? tokens.incognito.menuBorder : tokens.colors.border}`,
         boxShadow: tokens.shadows.popover,
         minWidth: '200px',
+        maxWidth: 'calc(100vw - 24px)',
         padding: '4px 0',
         marginTop: '6px',
     }
 }));
 
-const MenuOption = styled(MenuItem)(() => ({
+const MenuOption = styled(MenuItem, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
     fontSize: '13.5px',
     fontWeight: 500,
     padding: '9px 14px',
-    color: tokens.colors.textPrimary,
+    color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
     borderRadius: tokens.radii.sm,
     margin: '2px 6px',
     transition: tokens.transitions.fast,
 
     '&:hover': {
-        backgroundColor: tokens.colors.surfaceMuted,
+        backgroundColor: isIncognito ? tokens.incognito.menuHover : tokens.colors.surfaceMuted,
     },
 
     '& .MuiListItemIcon-root': {
         minWidth: '34px',
-        color: tokens.colors.primary,
+        color: isIncognito ? tokens.incognito.accent : tokens.colors.primary,
     }
 }));
 
-const DangerMenuOption = styled(MenuItem)(() => ({
+const DangerMenuOption = styled(MenuItem, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
     fontSize: '13.5px',
     fontWeight: 500,
     padding: '9px 14px',
-    color: tokens.colors.danger,
+    color: isIncognito ? tokens.incognito.danger : tokens.colors.danger,
     borderRadius: tokens.radii.sm,
     margin: '2px 6px',
     transition: tokens.transitions.fast,
 
     '&:hover': {
-        backgroundColor: tokens.colors.dangerSoft,
+        backgroundColor: isIncognito ? tokens.incognito.dangerSoft : tokens.colors.dangerSoft,
     },
 
     '& .MuiListItemIcon-root': {
         minWidth: '34px',
-        color: tokens.colors.danger,
+        color: isIncognito ? tokens.incognito.danger : tokens.colors.danger,
     }
 }));
 
@@ -364,16 +410,22 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
     };
 
     return (
-        <Header>
+        <Header
+            isIncognito={isIncognito}
+            data-testid="chat-header"
+            data-chat-theme={isIncognito ? 'incognito' : 'normal'}
+        >
             <BackButton
                 aria-label="Back to chats"
                 onClick={() => setPerson({})}
                 size="small"
+                isIncognito={isIncognito}
             >
                 <ArrowBack fontSize="small" />
             </BackButton>
 
             <ContactTrigger
+                isIncognito={isIncognito}
                 onClick={handleNameClick}
                 role="button"
                 tabIndex={0}
@@ -388,16 +440,18 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                 <Image
                     src={url}
                     alt={person.name || 'Contact'}
+                    isIncognito={isIncognito}
                     onError={(event) => setFallbackImage(event, defaultProfilePicture)}
                     referrerPolicy="no-referrer"
                 />
-                <Box sx={{ minWidth: 0 }}>
-                    <Name noWrap>{person.name}</Name>
+                <Box sx={{ minWidth: 0, flex: 1 }}>
+                    <Name noWrap isIncognito={isIncognito}>{person.name}</Name>
                     {isPartnerTyping ? (
                         <TypingSubtitle
                             data-testid="typing-indicator"
                             aria-live="polite"
                             aria-label={`${person.name || 'Contact'} is typing`}
+                            isIncognito={isIncognito}
                         >
                             <span>typing</span>
                             <TypingDots aria-hidden="true">
@@ -407,7 +461,7 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                             </TypingDots>
                         </TypingSubtitle>
                     ) : (
-                        <Status isOnline={isUserOnline}>
+                        <Status isOnline={isUserOnline} isIncognito={isIncognito}>
                             {isUserOnline ? 'Online' : 'Offline'}
                         </Status>
                     )}
@@ -417,17 +471,20 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
             <RightContainer>
                 {isIncognito && (
                     <Chip
+                        data-testid="incognito-header-badge"
                         size="small"
-                        icon={<VisibilityOff sx={{ fontSize: '14px !important' }} />}
+                        icon={<VisibilityOff sx={{ fontSize: '13px !important' }} />}
                         label="Incognito"
                         sx={{
-                            display: { xs: 'none', sm: 'inline-flex' },
-                            height: '26px',
-                            fontSize: '12px',
+                            display: 'inline-flex',
+                            height: { xs: '22px', sm: '26px' },
+                            fontSize: { xs: '11px', sm: '12px' },
                             fontWeight: 600,
-                            bgcolor: tokens.colors.incognitoBg,
-                            color: tokens.colors.incognitoText,
-                            '& .MuiChip-icon': { color: tokens.colors.incognitoText },
+                            bgcolor: tokens.incognito.accentSoft,
+                            border: `1px solid ${tokens.incognito.accentBorder}`,
+                            color: tokens.incognito.textPrimary,
+                            '& .MuiChip-label': { px: { xs: 0.75, sm: 1 } },
+                            '& .MuiChip-icon': { color: tokens.incognito.accent, ml: { xs: 0.5, sm: 0.75 } },
                         }}
                     />
                 )}
@@ -435,6 +492,7 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                 <Tooltip title={isIncognito ? "Turn off incognito mode" : "Turn on incognito mode"} arrow>
                     <HeaderIconButton
                         active={isIncognito}
+                        isIncognito={isIncognito}
                         aria-label={isIncognito ? "Incognito Off" : "Incognito On"}
                         onClick={toggleIncognito}
                         size="small"
@@ -446,6 +504,7 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                 <Tooltip title="More options" arrow>
                     <HeaderIconButton
                         aria-label="More Options"
+                        isIncognito={isIncognito}
                         onClick={handleClick}
                         size="small"
                     >
@@ -458,10 +517,11 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                     keepMounted
                     open={Boolean(open)}
                     onClose={handleClose}
+                    isIncognito={isIncognito}
                     anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
                     transformOrigin={{ vertical: 'top', horizontal: 'right' }}
                 >
-                    <MenuOption onClick={() => { handleNameClick(); handleClose(); }}>
+                    <MenuOption isIncognito={isIncognito} onClick={() => { handleNameClick(); handleClose(); }}>
                         <ListItemIcon>
                             <Person fontSize="small" />
                         </ListItemIcon>
@@ -470,9 +530,9 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                         </ListItemText>
                     </MenuOption>
 
-                    <Divider sx={{ my: 0.5, mx: 1, borderColor: tokens.colors.borderSubtle }} />
+                    <Divider sx={{ my: 0.5, mx: 1, borderColor: isIncognito ? tokens.incognito.menuBorder : tokens.colors.borderSubtle }} />
 
-                    <MenuOption onClick={() => { toast.info('Notifications muted for 8 hours'); handleClose(); }}>
+                    <MenuOption isIncognito={isIncognito} onClick={() => { toast.info('Notifications muted for 8 hours'); handleClose(); }}>
                         <ListItemIcon>
                             <VolumeOff fontSize="small" />
                         </ListItemIcon>
@@ -481,7 +541,7 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                         </ListItemText>
                     </MenuOption>
 
-                    <MenuOption onClick={() => { clearChat(); handleClose(); }}>
+                    <MenuOption isIncognito={isIncognito} onClick={() => { clearChat(); handleClose(); }}>
                         <ListItemIcon>
                             <DeleteOutline fontSize="small" />
                         </ListItemIcon>
@@ -490,9 +550,9 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
                         </ListItemText>
                     </MenuOption>
 
-                    <Divider sx={{ my: 0.5, mx: 1, borderColor: tokens.colors.borderSubtle }} />
+                    <Divider sx={{ my: 0.5, mx: 1, borderColor: isIncognito ? tokens.incognito.menuBorder : tokens.colors.borderSubtle }} />
 
-                    <DangerMenuOption onClick={() => { toast.info('Chat reported'); handleClose(); }}>
+                    <DangerMenuOption isIncognito={isIncognito} onClick={() => { toast.info('Chat reported'); handleClose(); }}>
                         <ListItemIcon>
                             <Flag fontSize="small" />
                         </ListItemIcon>
@@ -507,6 +567,7 @@ const ChatHeader = ({ person, conversation, messages, setMessages, isIncognito, 
             <ToastContainer position="top-center" autoClose={3000} />
             <ClearChatConfirmationModal
                 open={showConfirmationModal}
+                isIncognito={isIncognito}
                 handleClose={() => setShowConfirmationModal(false)}
                 handleClearChat={handleClearChat}
             />

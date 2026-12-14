@@ -9,17 +9,23 @@ import { tokens } from '../../../theme/theme';
 import HeaderMenu from './HeaderMenu';
 import InfoDrawer from '../../drawer/InfoDrawer';
 
-const Component = styled(Box)`
-    height: ${tokens.layout.headerHeight};
-    min-height: ${tokens.layout.headerHeight};
-    background-color: ${tokens.colors.surface};
-    border-bottom: 1px solid ${tokens.colors.border};
-    display: flex;
-    padding: 0 12px 0 16px;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-`;
+const Component = styled(Box)(({ theme }) => ({
+    height: tokens.layout.headerHeight,
+    minHeight: tokens.layout.headerHeight,
+    backgroundColor: tokens.colors.surface,
+    borderBottom: `1px solid ${tokens.colors.border}`,
+    display: 'flex',
+    padding: '0 12px 0 16px',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '12px',
+    flexShrink: 0,
+    [theme.breakpoints.down('md')]: {
+        height: 'calc(56px + env(safe-area-inset-top, 0px))',
+        minHeight: '56px',
+        padding: 'env(safe-area-inset-top, 0px) 10px 0 12px',
+    },
+}));
 
 const ProfileTrigger = styled(Box)`
     display: flex;

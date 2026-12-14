@@ -26,12 +26,15 @@ import { AccountContext } from "../../../context/AccountProvider";
 import { tokens } from "../../../theme/theme";
 import AuthenticatedImage from "./AuthenticatedImage";
 
-const IncomingBubble = styled(Box)(({ theme }) => ({
+const IncomingBubble = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
     position: 'relative',
-    backgroundColor: tokens.colors.bubbleIncoming,
-    border: `1px solid ${tokens.colors.bubbleIncomingBorder}`,
+    backgroundColor: isIncognito ? tokens.incognito.bubbleIncoming : tokens.colors.bubbleIncoming,
+    border: `1px solid ${isIncognito ? tokens.incognito.bubbleIncomingBorder : tokens.colors.bubbleIncomingBorder}`,
     padding: '8px 12px 6px',
     maxWidth: '62%',
+    minWidth: 0,
     width: 'fit-content',
     display: 'flex',
     flexDirection: 'column',
@@ -41,19 +44,23 @@ const IncomingBubble = styled(Box)(({ theme }) => ({
     margin: '2px 0',
     transition: tokens.transitions.fast,
     [theme.breakpoints.down('md')]: {
-        maxWidth: '76%',
+        maxWidth: '78%',
     },
     [theme.breakpoints.down('sm')]: {
-        maxWidth: '86%',
+        maxWidth: '88%',
+        padding: '7px 10px 6px',
     },
 }));
 
-const OutgoingBubble = styled(Box)(({ theme }) => ({
+const OutgoingBubble = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ theme, isIncognito }) => ({
     position: 'relative',
-    backgroundColor: tokens.colors.bubbleOutgoing,
-    border: `1px solid ${tokens.colors.bubbleOutgoingBorder}`,
+    backgroundColor: isIncognito ? tokens.incognito.bubbleOutgoing : tokens.colors.bubbleOutgoing,
+    border: `1px solid ${isIncognito ? tokens.incognito.bubbleOutgoingBorder : tokens.colors.bubbleOutgoingBorder}`,
     padding: '8px 12px 6px',
     maxWidth: '62%',
+    minWidth: 0,
     width: 'fit-content',
     display: 'flex',
     flexDirection: 'column',
@@ -63,16 +70,17 @@ const OutgoingBubble = styled(Box)(({ theme }) => ({
     margin: '2px 0 2px auto',
     transition: tokens.transitions.fast,
     [theme.breakpoints.down('md')]: {
-        maxWidth: '76%',
+        maxWidth: '78%',
     },
     [theme.breakpoints.down('sm')]: {
-        maxWidth: '86%',
+        maxWidth: '88%',
+        padding: '7px 10px 6px',
     },
 }));
 
 const MenuTriggerButton = styled(IconButton, {
-    shouldForwardProp: (prop) => prop !== 'overMedia' && prop !== 'isOpen',
-})(({ overMedia, isOpen }) => ({
+    shouldForwardProp: (prop) => !['overMedia', 'isOpen', 'isIncognito'].includes(prop),
+})(({ overMedia, isOpen, isIncognito }) => ({
     position: 'absolute',
     top: overMedia ? '6px' : '4px',
     right: overMedia ? '6px' : '4px',
@@ -80,33 +88,39 @@ const MenuTriggerButton = styled(IconButton, {
     width: '24px',
     height: '24px',
     padding: 0,
-    color: overMedia ? tokens.colors.textPrimary : tokens.colors.textMuted,
+    color: isIncognito
+        ? (overMedia ? tokens.colors.textPrimary : tokens.incognito.textSecondary)
+        : (overMedia ? tokens.colors.textPrimary : tokens.colors.textMuted),
     backgroundColor: overMedia
         ? 'rgba(255, 255, 255, 0.9)'
         : isOpen
-            ? 'rgba(15, 23, 42, 0.08)'
+            ? (isIncognito ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.08)')
             : 'transparent',
     border: overMedia ? `1px solid ${tokens.colors.border}` : 'none',
     opacity: overMedia || isOpen ? 0.95 : 0.72,
     transition: tokens.transitions.fast,
     '&:hover': {
-        backgroundColor: overMedia ? '#FFFFFF' : 'rgba(15, 23, 42, 0.08)',
-        color: tokens.colors.textPrimary,
+        backgroundColor: overMedia
+            ? '#FFFFFF'
+            : (isIncognito ? 'rgba(255, 255, 255, 0.14)' : 'rgba(15, 23, 42, 0.08)'),
+        color: isIncognito && !overMedia ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
         opacity: 1,
     },
     '&:focus-visible': {
         opacity: 1,
-        outline: `2px solid ${tokens.colors.primary}`,
+        outline: `2px solid ${isIncognito ? tokens.incognito.accent : tokens.colors.primary}`,
     },
 }));
 
-const Text = styled(Typography)`
-    font-size: 14px;
-    color: ${tokens.colors.textPrimary};
-    line-height: 1.48;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-`;
+const Text = styled(Typography, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    fontSize: '14px',
+    color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
+    lineHeight: 1.48,
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
+}));
 
 const DeletedRow = styled(Box)`
     display: flex;
@@ -115,81 +129,99 @@ const DeletedRow = styled(Box)`
     padding-right: 4px;
 `;
 
-const DeletedText = styled(Typography)`
-    font-size: 13.5px;
-    font-style: italic;
-    color: ${tokens.colors.textMuted};
-    line-height: 1.45;
-`;
+const DeletedText = styled(Typography, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito' && prop !== 'isOwn',
+})(({ isIncognito, isOwn }) => ({
+    fontSize: '13.5px',
+    fontStyle: 'italic',
+    color: isIncognito
+        ? (isOwn ? tokens.incognito.outgoingTextMuted : tokens.incognito.textMuted)
+        : tokens.colors.textMuted,
+    lineHeight: 1.45,
+}));
 
-const Time = styled(Typography)`
-    font-size: 11px;
-    color: ${tokens.colors.textMuted};
-    line-height: 1;
-    align-self: flex-end;
-    margin-top: 2px;
-`;
+const Time = styled(Typography, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito' && prop !== 'isOwn',
+})(({ isIncognito, isOwn }) => ({
+    fontSize: '11px',
+    color: isIncognito
+        ? (isOwn ? tokens.incognito.outgoingTextMuted : tokens.incognito.textMuted)
+        : tokens.colors.textMuted,
+    lineHeight: 1,
+    alignSelf: 'flex-end',
+    marginTop: '2px',
+}));
 
 const MediaWrapper = styled(Box)`
     position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
+    min-width: 0;
 `;
 
-const PreviewImage = styled('img')({
+const PreviewImage = styled('img', {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
     width: 'min(280px, 65vw)',
     maxWidth: '100%',
     maxHeight: '300px',
     objectFit: 'cover',
     borderRadius: '10px',
     display: 'block',
-    border: `1px solid ${tokens.colors.border}`,
-});
+    border: `1px solid ${isIncognito ? tokens.incognito.cardBorder : tokens.colors.border}`,
+}));
 
-const DocumentCard = styled(Box)`
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    padding: 9px 10px;
-    border-radius: ${tokens.radii.sm};
-    background-color: rgba(15, 23, 42, 0.04);
-    border: 1px solid ${tokens.colors.border};
-    min-width: 210px;
-    max-width: 300px;
-`;
+const DocumentCard = styled(Box, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    display: 'flex',
+    alignItems: 'center',
+    gap: '10px',
+    padding: '9px 10px',
+    borderRadius: tokens.radii.sm,
+    backgroundColor: isIncognito ? tokens.incognito.cardBg : 'rgba(15, 23, 42, 0.04)',
+    border: `1px solid ${isIncognito ? tokens.incognito.cardBorder : tokens.colors.border}`,
+    minWidth: 0,
+    width: 'min(280px, 100%)',
+    maxWidth: '100%',
+}));
 
-const InlineDownloadButton = styled(IconButton)`
-    width: 32px;
-    height: 32px;
-    flex-shrink: 0;
-    background-color: ${tokens.colors.surface};
-    border: 1px solid ${tokens.colors.border};
-    color: ${tokens.colors.primary};
-    box-shadow: ${tokens.shadows.xs};
+const InlineDownloadButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    width: 32,
+    height: 32,
+    flexShrink: 0,
+    backgroundColor: isIncognito ? tokens.incognito.headerBg : tokens.colors.surface,
+    border: `1px solid ${isIncognito ? tokens.incognito.cardBorder : tokens.colors.border}`,
+    color: isIncognito ? tokens.incognito.accent : tokens.colors.primary,
+    boxShadow: tokens.shadows.xs,
 
-    &:hover {
-        background-color: ${tokens.colors.primarySoft};
-        color: ${tokens.colors.primaryDark};
-    }
-`;
+    '&:hover': {
+        backgroundColor: isIncognito ? tokens.incognito.menuHover : tokens.colors.primarySoft,
+        color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.primaryDark,
+    },
+}));
 
-const OverlayDownloadButton = styled(IconButton)`
-    position: absolute;
-    bottom: 8px;
-    right: 8px;
-    width: 32px;
-    height: 32px;
-    background-color: rgba(255, 255, 255, 0.94);
-    border: 1px solid ${tokens.colors.border};
-    color: ${tokens.colors.primary};
-    box-shadow: ${tokens.shadows.xs};
+const OverlayDownloadButton = styled(IconButton, {
+    shouldForwardProp: (prop) => prop !== 'isIncognito',
+})(({ isIncognito }) => ({
+    position: 'absolute',
+    bottom: '8px',
+    right: '8px',
+    width: 32,
+    height: 32,
+    backgroundColor: isIncognito ? 'rgba(33, 29, 53, 0.92)' : 'rgba(255, 255, 255, 0.94)',
+    border: `1px solid ${isIncognito ? tokens.incognito.accentBorder : tokens.colors.border}`,
+    color: isIncognito ? tokens.incognito.accent : tokens.colors.primary,
+    boxShadow: tokens.shadows.xs,
 
-    &:hover {
-        background-color: #FFFFFF;
-        color: ${tokens.colors.primaryDark};
-    }
-`;
+    '&:hover': {
+        backgroundColor: isIncognito ? tokens.incognito.headerBg : '#FFFFFF',
+        color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.primaryDark,
+    },
+}));
 
 const Message = ({
     message,
@@ -200,7 +232,8 @@ const Message = ({
     const { account } = useContext(AccountContext);
     const [menuAnchorEl, setMenuAnchorEl] = useState(null);
     const currentUserSub = account?.sub;
-    const Bubble = currentUserSub === message.senderId ? OutgoingBubble : IncomingBubble;
+    const isOwn = currentUserSub === message.senderId;
+    const Bubble = isOwn ? OutgoingBubble : IncomingBubble;
 
     const deletedLabel = getDeletedMessageLabel(message, currentUserSub);
     const deletionActions = getMessageDeletionActions(message, currentUserSub, { isIncognito });
@@ -236,7 +269,12 @@ const Message = ({
     };
 
     return (
-        <Bubble>
+        <Bubble
+            isIncognito={isIncognito}
+            data-testid="message-bubble"
+            data-bubble-role={isOwn ? 'outgoing' : 'incoming'}
+            data-chat-theme={isIncognito ? 'incognito' : 'normal'}
+        >
             {hasDeletionMenu && (
                 <>
                     <MenuTriggerButton
@@ -247,6 +285,7 @@ const Message = ({
                         aria-expanded={isMenuOpen}
                         overMedia={isMediaOverlayMenu}
                         isOpen={isMenuOpen}
+                        isIncognito={isIncognito}
                         onClick={handleOpenMenu}
                     >
                         <MoreVert sx={{ fontSize: 16 }} />
@@ -264,7 +303,9 @@ const Message = ({
                                 mt: 0.5,
                                 borderRadius: tokens.radii.md,
                                 minWidth: '185px',
-                                border: `1px solid ${tokens.colors.border}`,
+                                maxWidth: 'calc(100vw - 24px)',
+                                backgroundColor: isIncognito ? tokens.incognito.menuBg : tokens.colors.surface,
+                                border: `1px solid ${isIncognito ? tokens.incognito.menuBorder : tokens.colors.border}`,
                                 boxShadow: tokens.shadows.popover,
                                 py: 0.5,
                             },
@@ -284,12 +325,12 @@ const Message = ({
                                     px: 1.5,
                                     py: 0.9,
                                     color: action.key === 'deleteForEveryone'
-                                        ? tokens.colors.danger
-                                        : tokens.colors.textPrimary,
+                                        ? (isIncognito ? tokens.incognito.danger : tokens.colors.danger)
+                                        : (isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary),
                                     '&:hover': {
                                         backgroundColor: action.key === 'deleteForEveryone'
-                                            ? tokens.colors.dangerSoft
-                                            : tokens.colors.surfaceMuted,
+                                            ? (isIncognito ? tokens.incognito.dangerSoft : tokens.colors.dangerSoft)
+                                            : (isIncognito ? tokens.incognito.menuHover : tokens.colors.surfaceMuted),
                                     },
                                 }}
                             >
@@ -297,8 +338,8 @@ const Message = ({
                                     sx={{
                                         minWidth: '32px',
                                         color: action.key === 'deleteForEveryone'
-                                            ? tokens.colors.danger
-                                            : tokens.colors.textSecondary,
+                                            ? (isIncognito ? tokens.incognito.danger : tokens.colors.danger)
+                                            : (isIncognito ? tokens.incognito.textSecondary : tokens.colors.textSecondary),
                                     }}
                                 >
                                     {action.key === 'deleteForEveryone' ? (
@@ -318,34 +359,42 @@ const Message = ({
             )}
 
             {deletedLabel ? (
-                <DeletedMessage label={deletedLabel} createdAt={message.createdAt} />
+                <DeletedMessage label={deletedLabel} createdAt={message.createdAt} isIncognito={isIncognito} isOwn={isOwn} />
             ) : message.type === 'file' ? (
-                <AttachmentMessage message={message} hasDeletionMenu={hasDeletionMenu} />
+                <AttachmentMessage message={message} hasDeletionMenu={hasDeletionMenu} isIncognito={isIncognito} isOwn={isOwn} />
             ) : (
-                <TextMessage message={message} hasDeletionMenu={hasDeletionMenu} />
+                <TextMessage message={message} hasDeletionMenu={hasDeletionMenu} isIncognito={isIncognito} isOwn={isOwn} />
             )}
         </Bubble>
     );
 };
 
-const DeletedMessage = ({ label, createdAt }) => (
+const DeletedMessage = ({ label, createdAt, isIncognito, isOwn }) => (
     <>
         <DeletedRow>
-            <Block sx={{ fontSize: 15, color: tokens.colors.textMuted, flexShrink: 0 }} />
-            <DeletedText>{label}</DeletedText>
+            <Block
+                sx={{
+                    fontSize: 15,
+                    color: isIncognito
+                        ? (isOwn ? tokens.incognito.outgoingTextMuted : tokens.incognito.textMuted)
+                        : tokens.colors.textMuted,
+                    flexShrink: 0,
+                }}
+            />
+            <DeletedText isIncognito={isIncognito} isOwn={isOwn}>{label}</DeletedText>
         </DeletedRow>
-        <Time>{formatDate(createdAt)}</Time>
+        <Time isIncognito={isIncognito} isOwn={isOwn}>{formatDate(createdAt)}</Time>
     </>
 );
 
-const TextMessage = ({ message, hasDeletionMenu }) => (
+const TextMessage = ({ message, hasDeletionMenu, isIncognito, isOwn }) => (
     <>
-        <Text sx={hasDeletionMenu ? { pr: '24px' } : undefined}>{message.text}</Text>
-        <Time>{formatDate(message.createdAt)}</Time>
+        <Text isIncognito={isIncognito} sx={hasDeletionMenu ? { pr: '24px' } : undefined}>{message.text}</Text>
+        <Time isIncognito={isIncognito} isOwn={isOwn}>{formatDate(message.createdAt)}</Time>
     </>
 );
 
-const AttachmentMessage = ({ message, hasDeletionMenu }) => {
+const AttachmentMessage = ({ message, hasDeletionMenu, isIncognito, isOwn }) => {
     const [imageFailed, setImageFailed] = useState(false);
 
     const attachmentInfo = getMessageAttachmentInfo(message);
@@ -382,10 +431,12 @@ const AttachmentMessage = ({ message, hasDeletionMenu }) => {
                             src={url}
                             alt={filename}
                             ImageComponent={PreviewImage}
+                            isIncognito={isIncognito}
                             onError={() => setImageFailed(true)}
                         />
                         <OverlayDownloadButton
                             size="small"
+                            isIncognito={isIncognito}
                             aria-label={`Download ${filename}`}
                             title={`Download ${filename}`}
                             onClick={handleDownload}
@@ -394,26 +445,38 @@ const AttachmentMessage = ({ message, hasDeletionMenu }) => {
                         </OverlayDownloadButton>
                     </Box>
                 ) : (
-                    <DocumentCard>
+                    <DocumentCard isIncognito={isIncognito}>
                         {isPdf ? (
-                            <PictureAsPdf sx={{ fontSize: 32, color: tokens.colors.danger, flexShrink: 0 }} />
+                            <PictureAsPdf sx={{ fontSize: 32, color: isIncognito ? tokens.incognito.danger : tokens.colors.danger, flexShrink: 0 }} />
                         ) : (
-                            <InsertDriveFile sx={{ fontSize: 30, color: tokens.colors.primary, flexShrink: 0 }} />
+                            <InsertDriveFile sx={{ fontSize: 30, color: isIncognito ? tokens.incognito.accent : tokens.colors.primary, flexShrink: 0 }} />
                         )}
                         <Box sx={{ minWidth: 0, flex: 1 }}>
                             <Typography
-                                sx={{ fontSize: '13px', fontWeight: 600, color: tokens.colors.textPrimary }}
+                                sx={{
+                                    fontSize: '13px',
+                                    fontWeight: 600,
+                                    color: isIncognito ? tokens.incognito.textPrimary : tokens.colors.textPrimary,
+                                }}
                                 noWrap
                                 title={filename}
                             >
                                 {filename}
                             </Typography>
-                            <Typography sx={{ fontSize: '11px', color: tokens.colors.textMuted }}>
+                            <Typography
+                                sx={{
+                                    fontSize: '11px',
+                                    color: isIncognito
+                                        ? (isOwn ? tokens.incognito.outgoingTextMuted : tokens.incognito.textMuted)
+                                        : tokens.colors.textMuted,
+                                }}
+                            >
                                 {subtitle}
                             </Typography>
                         </Box>
                         <InlineDownloadButton
                             size="small"
+                            isIncognito={isIncognito}
                             aria-label={`Download ${filename}`}
                             title={`Download ${filename}`}
                             onClick={handleDownload}
@@ -423,9 +486,9 @@ const AttachmentMessage = ({ message, hasDeletionMenu }) => {
                     </DocumentCard>
                 )}
 
-                {caption && <Text sx={{ mt: 0.25 }}>{caption}</Text>}
+                {caption && <Text isIncognito={isIncognito} sx={{ mt: 0.25 }}>{caption}</Text>}
             </MediaWrapper>
-            <Time>{formatDate(message.createdAt)}</Time>
+            <Time isIncognito={isIncognito} isOwn={isOwn}>{formatDate(message.createdAt)}</Time>
         </>
     );
 };
