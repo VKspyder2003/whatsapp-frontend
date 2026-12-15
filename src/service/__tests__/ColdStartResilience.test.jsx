@@ -116,8 +116,9 @@ const makeJwtWithExpSeconds = (expSeconds) => {
 
 const flushMicrotasks = async () => {
     await act(async () => {
-        await Promise.resolve();
-        await Promise.resolve();
+        for (let i = 0; i < 8; i += 1) {
+            await Promise.resolve();
+        }
     });
 };
 
@@ -405,7 +406,7 @@ describe('Render Free-Tier Cold-Start Resilience', () => {
             );
         };
 
-        render(
+        const { unmount } = render(
             <AccountProvider readinessManager={manager}>
                 <TypingAndStatusProbe />
                 <Conversations text="" />
@@ -452,9 +453,15 @@ describe('Render Free-Tier Cold-Start Resilience', () => {
         const getMessageRegistrations = sock.on.mock.calls.filter(([eventName]) => eventName === 'getMessage');
         expect(getMessageRegistrations).toHaveLength(1);
 
-        // If JWT expired while backend slept, wake refreshes via refreshSession instead of reconnecting expired token
-        const expiredJwt = makeJwtWithExpSeconds(Math.floor(Date.now() / 1000) - 60);
-        const freshJwt = makeJwtWithExpSeconds(Math.floor(Date.now() / 1000) + 1800);
+        // Unmount first provider before testing an expired-token wake cycle
+        unmount();
+        manager.dispose();
+
+        // If JWT expires while backend is sleeping, wake refreshes via refreshSession instead of reconnecting expired token
+        jest.useRealTimers();
+
+        const shortLivedJwt = makeJwtWithExpSeconds(Math.floor(Date.now() / 1000) + 1);
+        const freshJwt = makeJwtWithExpSeconds(Math.floor(Date.now() / 1000) + 3600);
         const expiredManager = createBackendReadinessManager({
             checkHealth: jest.fn(async () => {
                 if (!backendHealthy) {
@@ -464,59 +471,64 @@ describe('Render Free-Tier Cold-Start Resilience', () => {
                 }
                 return { status: 'ok' };
             }),
-            maxAutoRetries: 3,
-            baseDelayMs: 500,
-            maxDelayMs: 2000,
+            maxAutoRetries: 12,
+            baseDelayMs: 180,
+            maxDelayMs: 180,
             random: () => 0.5
         });
 
-        const contextSpy = { current: null };
-        const AuthSetter = () => {
-            contextSpy.current = useContext(AccountContext);
-            return null;
-        };
-
-        render(
-            <AccountProvider readinessManager={expiredManager}>
-                <AuthSetter />
-            </AccountProvider>
-        );
-        await flushMicrotasks();
-
-        const sock2 = mockSockets[1];
-        act(() => {
-            contextSpy.current.setAuthSession({
-                token: expiredJwt,
-                expiresAt: new Date(Date.now() + 1800 * 1000).toISOString(),
-                user: alice
-            });
-        });
-        sock2.connected = false;
-        sock2.connect.mockClear();
-
         refreshSession.mockResolvedValueOnce({
-            token: freshJwt,
-            expiresAt: new Date(Date.now() + 1800 * 1000).toISOString(),
+            token: shortLivedJwt,
+            expiresAt: new Date(Date.now() + 1000).toISOString(),
             user: alice
         });
 
-        backendHealthy = false;
-        await act(async () => {
-            expiredManager.reportTransientFailure();
+        render(
+            <AccountProvider readinessManager={expiredManager}>
+                <TypingAndStatusProbe />
+            </AccountProvider>
+        );
+        await waitFor(() => {
+            expect(getAuthToken()).toBe(shortLivedJwt);
         });
-        await flushMicrotasks();
+
+        const sock2 = mockSockets[1];
+        expect(sock2.connect).toHaveBeenCalledTimes(1);
+
+        // Backend sleeps -> socket disconnects while token expires during the outage
+        backendHealthy = false;
+        const offlineErr = new Error('Gateway Timeout');
+        offlineErr.status = 504;
+        refreshSession.mockRejectedValueOnce(offlineErr);
+
+        act(() => {
+            sock2.connected = false;
+            sock2.trigger('disconnect', 'transport close');
+            sock2.trigger('connect_error', { message: 'xhr poll error' });
+        });
+
+        await waitFor(() => {
+            expect(expiredManager.getSnapshot().attempt).toBeGreaterThanOrEqual(7);
+        }, { timeout: 4000 });
+
+        sock2.connect.mockClear();
+        refreshSession.mockResolvedValueOnce({
+            token: freshJwt,
+            expiresAt: new Date(Date.now() + 3600 * 1000).toISOString(),
+            user: alice
+        });
 
         backendHealthy = true;
-        await act(async () => {
-            jest.advanceTimersByTime(500);
-        });
-        await flushMicrotasks();
+        await waitFor(() => {
+            expect(getAuthToken()).toBe(freshJwt);
+        }, { timeout: 3000 });
 
-        expect(getAuthToken()).toBe(freshJwt);
+        await waitFor(() => {
+            expect(sock2.auth).toEqual({ token: freshJwt });
+            expect(sock2.connect).toHaveBeenCalledTimes(1);
+        });
 
         expiredManager.dispose();
-        manager.dispose();
-        jest.useRealTimers();
     });
 
     test('never auto-retries POST message creation on unknown failure, preserves text/attachment drafts, and avoids duplicate messages', async () => {

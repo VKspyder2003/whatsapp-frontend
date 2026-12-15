@@ -113,38 +113,7 @@ const AccountProvider = ({ children, readinessManager: externalReadinessManager 
             clearTimeout(refreshTimerRef.current);
             refreshTimerRef.current = null;
         }
-    }, [readinessManager]);
-
-    useEffect(() => {
-        if (backendReadiness.status !== READINESS_STATES.READY || sessionTerminatedRef.current) {
-            return;
-        }
-
-        if ((pendingStartupRefreshRef.current && !authTokenRef.current) || pendingTokenRefreshRef.current) {
-            pendingStartupRefreshRef.current = false;
-            pendingTokenRefreshRef.current = false;
-            suppressReadinessOnNextRefreshRef.current = true;
-            performSingleFlightRefresh();
-        }
-
-        const socketInstance = socket.current;
-        const activeAccount = accountRef.current;
-        const activeToken = authTokenRef.current;
-        if (!socketInstance || !activeAccount?.sub || !activeToken || socketInstance.connected) {
-            return;
-        }
-
-        const expMs = parseTokenExpiryMs(activeToken);
-        if (expMs && Date.now() >= expMs) {
-            pendingTokenRefreshRef.current = true;
-            performSingleFlightRefresh();
-            return;
-        }
-
-        socketInstance.auth = { token: activeToken };
-        connectedTokenRef.current = activeToken;
-        socketInstance.connect();
-    }, [backendReadiness.status]);
+    }, []);
 
     const resetSessionState = useCallback(({ markTerminated = true } = {}) => {
         clearRefreshTimer();
@@ -580,38 +549,7 @@ const AccountProvider = ({ children, readinessManager: externalReadinessManager 
             return;
         }
         socketInstance.emit(eventName, { conversationId });
-    }, [readinessManager]);
-
-    useEffect(() => {
-        if (backendReadiness.status !== READINESS_STATES.READY || sessionTerminatedRef.current) {
-            return;
-        }
-
-        if ((pendingStartupRefreshRef.current && !authTokenRef.current) || pendingTokenRefreshRef.current) {
-            pendingStartupRefreshRef.current = false;
-            pendingTokenRefreshRef.current = false;
-            suppressReadinessOnNextRefreshRef.current = true;
-            performSingleFlightRefresh();
-        }
-
-        const socketInstance = socket.current;
-        const activeAccount = accountRef.current;
-        const activeToken = authTokenRef.current;
-        if (!socketInstance || !activeAccount?.sub || !activeToken || socketInstance.connected) {
-            return;
-        }
-
-        const expMs = parseTokenExpiryMs(activeToken);
-        if (expMs && Date.now() >= expMs) {
-            pendingTokenRefreshRef.current = true;
-            performSingleFlightRefresh();
-            return;
-        }
-
-        socketInstance.auth = { token: activeToken };
-        connectedTokenRef.current = activeToken;
-        socketInstance.connect();
-    }, [backendReadiness.status]);
+    }, []);
 
     const logout = useCallback(async () => {
         clearRefreshTimer();
