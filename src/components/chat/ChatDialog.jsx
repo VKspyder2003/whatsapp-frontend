@@ -17,8 +17,8 @@ const Shell = styled(Paper)(({ theme }) => `
     width: calc(100% - 32px);
     max-width: 1540px;
     height: calc(100% - 32px);
-    height: calc(100svh - 32px);
-    height: calc(100dvh - 32px);
+    max-height: calc(100svh - 32px);
+    max-height: calc(100dvh - 32px);
     min-height: 0;
     border-radius: ${tokens.radii.lg};
     overflow: hidden;

@@ -16,6 +16,7 @@ import {
     newMessage,
     uploadFile
 } from "../../../service/api";
+import { isTransientColdStartError } from "../../../service/backend-readiness";
 import {
     applyDeleteForEveryoneToMessage,
     applyDeleteForMeToMessage,
@@ -143,8 +144,18 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     const typingConvIdRef = useRef(null);
     const typingInactivityTimerRef = useRef(null);
     const typingHeartbeatIntervalRef = useRef(null);
+    const lastReconnectSyncRef = useRef(0);
 
-    const { account, socket, setLastSentMessage, setReadSyncEvent, setMessageDeletionEvent, emitTypingEvent } = useContext(AccountContext);
+    const {
+        account,
+        socket,
+        setLastSentMessage,
+        setReadSyncEvent,
+        setMessageDeletionEvent,
+        emitTypingEvent,
+        reportBackendTransientFailure,
+        socketReconnectCount
+    } = useContext(AccountContext);
     const conversationId = conversation?._id;
 
     const clearTypingTimers = useCallback(() => {
@@ -393,6 +404,40 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
     }, [person._id, conversationId, setMessages]);
 
     useEffect(() => {
+        if (
+            !conversationId ||
+            !socketReconnectCount ||
+            socketReconnectCount === lastReconnectSyncRef.current
+        ) {
+            return;
+        }
+
+        lastReconnectSyncRef.current = socketReconnectCount;
+        let cancelled = false;
+
+        getMessages(conversationId)
+            .then((data) => {
+                if (cancelled || !Array.isArray(data)) {
+                    return;
+                }
+                setMessages((prev) => {
+                    const serverIds = new Set(data.map((m) => m?._id).filter(Boolean));
+                    const localEphemeral = (Array.isArray(prev) ? prev : []).filter(
+                        (m) => isIncognitoMessage(m) && (!m?._id || !serverIds.has(m._id))
+                    );
+                    return [...data, ...localEphemeral];
+                });
+            })
+            .catch((error) => {
+                console.error('Failed to resync messages after reconnect:', error);
+            });
+
+        return () => {
+            cancelled = true;
+        };
+    }, [conversationId, socketReconnectCount, setMessages]);
+
+    useEffect(() => {
         scrollRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [messages]);
 
@@ -502,6 +547,9 @@ const Messages = ({ person, conversation, messages, setMessages, isIncognito }) 
             uploadedAttachmentRef.current = null;
         } catch (error) {
             console.error('Failed to send message:', error);
+            if (isTransientColdStartError(error)) {
+                reportBackendTransientFailure?.();
+            }
             const errorMessage = error?.message || 'Failed to send message. Please try again.';
             setSendError(errorMessage);
             toast.error(errorMessage);

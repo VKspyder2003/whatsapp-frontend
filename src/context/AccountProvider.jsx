@@ -1,7 +1,12 @@
 import { createContext, useCallback, useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
 
-import { logoutSession, refreshSession } from '../service/api';
+import { checkBackendHealth, logoutSession, refreshSession } from '../service/api';
+import {
+    READINESS_STATES,
+    createBackendReadinessManager,
+    isTransientColdStartError
+} from '../service/backend-readiness';
 import { applyTypingUpdate, clearConversationTypingState } from '../utils/typing-utils';
 import {
     clearAuthToken,
@@ -62,11 +67,21 @@ const computeRefreshDelayMs = (token, explicitExpiresAt) => {
     return Math.min(MAX_TIMEOUT_DELAY_MS, remainingMs - REFRESH_LEAD_TIME_MS);
 };
 
-const AccountProvider = ({ children }) => {
+const AccountProvider = ({ children, readinessManager: externalReadinessManager = null }) => {
+    const ownedReadinessManagerRef = useRef(null);
+    if (!ownedReadinessManagerRef.current && !externalReadinessManager) {
+        ownedReadinessManagerRef.current = createBackendReadinessManager({
+            checkHealth: checkBackendHealth
+        });
+    }
+    const readinessManager = externalReadinessManager || ownedReadinessManagerRef.current;
+
     // Access JWT and account profile live strictly in React/application memory (never localStorage/sessionStorage).
     const [account, setAccountState] = useState(null);
     const [authToken, setAuthTokenState] = useState(null);
     const [isAuthBootstrapping, setIsAuthBootstrapping] = useState(true);
+    const [backendReadiness, setBackendReadiness] = useState(() => readinessManager.getSnapshot());
+    const [socketReconnectCount, setSocketReconnectCount] = useState(0);
     const [person, setPerson] = useState({});
     const [activeUsers, setActiveUsers] = useState([]);
     const [newMessageFlag, setNewMessageFlag] = useState(false);
@@ -85,6 +100,11 @@ const AccountProvider = ({ children }) => {
     const connectedTokenRef = useRef(null);
     const refreshTimerRef = useRef(null);
     const sessionTerminatedRef = useRef(false);
+    const pendingStartupRefreshRef = useRef(false);
+    const pendingTokenRefreshRef = useRef(false);
+    const suppressReadinessOnNextRefreshRef = useRef(false);
+    const lastRefreshOutcomeRef = useRef('idle');
+    const hasConnectedOnceRef = useRef(false);
     const broadcastChannelRef = useRef(null);
     const isMountedRef = useRef(true);
 
@@ -93,7 +113,38 @@ const AccountProvider = ({ children }) => {
             clearTimeout(refreshTimerRef.current);
             refreshTimerRef.current = null;
         }
-    }, []);
+    }, [readinessManager]);
+
+    useEffect(() => {
+        if (backendReadiness.status !== READINESS_STATES.READY || sessionTerminatedRef.current) {
+            return;
+        }
+
+        if ((pendingStartupRefreshRef.current && !authTokenRef.current) || pendingTokenRefreshRef.current) {
+            pendingStartupRefreshRef.current = false;
+            pendingTokenRefreshRef.current = false;
+            suppressReadinessOnNextRefreshRef.current = true;
+            performSingleFlightRefresh();
+        }
+
+        const socketInstance = socket.current;
+        const activeAccount = accountRef.current;
+        const activeToken = authTokenRef.current;
+        if (!socketInstance || !activeAccount?.sub || !activeToken || socketInstance.connected) {
+            return;
+        }
+
+        const expMs = parseTokenExpiryMs(activeToken);
+        if (expMs && Date.now() >= expMs) {
+            pendingTokenRefreshRef.current = true;
+            performSingleFlightRefresh();
+            return;
+        }
+
+        socketInstance.auth = { token: activeToken };
+        connectedTokenRef.current = activeToken;
+        socketInstance.connect();
+    }, [backendReadiness.status]);
 
     const resetSessionState = useCallback(({ markTerminated = true } = {}) => {
         clearRefreshTimer();
@@ -107,6 +158,9 @@ const AccountProvider = ({ children }) => {
         accountRef.current = null;
         authTokenRef.current = null;
         connectedTokenRef.current = null;
+        hasConnectedOnceRef.current = false;
+        pendingStartupRefreshRef.current = false;
+        pendingTokenRefreshRef.current = false;
 
         setAuthTokenState(null);
         setAccountState(null);
@@ -140,6 +194,9 @@ const AccountProvider = ({ children }) => {
         const safeUser = toSafeSocketUser({ ...user, sub: normalizedSub });
 
         sessionTerminatedRef.current = false;
+        pendingStartupRefreshRef.current = false;
+        pendingTokenRefreshRef.current = false;
+        lastRefreshOutcomeRef.current = 'ok';
         retireLegacyPersistedAccount();
         storeMemoryAuthToken(normalizedToken);
         authTokenRef.current = normalizedToken;
@@ -179,6 +236,7 @@ const AccountProvider = ({ children }) => {
             }
 
             if (!authData?.token || !authData?.user?.sub) {
+                lastRefreshOutcomeRef.current = 'auth_rejected';
                 resetSessionState({ markTerminated: true });
                 return null;
             }
@@ -210,13 +268,33 @@ const AccountProvider = ({ children }) => {
             }
 
             const status = error?.status;
-            // Never enter a refresh retry loop on invalid, expired, or revoked refresh sessions.
-            if (status === 401 || status === 403 || !status) {
+            // Clear session only on genuine 401/403 rejections; keep state intact on transient cold-start/network errors.
+            if (status === 401 || status === 403) {
+                lastRefreshOutcomeRef.current = 'auth_rejected';
                 resetSessionState({ markTerminated: true });
+                return null;
             }
+
+            if (!status || isTransientColdStartError(error)) {
+                lastRefreshOutcomeRef.current = 'transient_error';
+                const shouldReportTransient = !suppressReadinessOnNextRefreshRef.current;
+                suppressReadinessOnNextRefreshRef.current = false;
+                if (shouldReportTransient) {
+                    if (!authTokenRef.current) {
+                        pendingStartupRefreshRef.current = true;
+                    } else {
+                        pendingTokenRefreshRef.current = true;
+                    }
+                    readinessManager.reportTransientFailure();
+                }
+                return null;
+            }
+
+            suppressReadinessOnNextRefreshRef.current = false;
+            lastRefreshOutcomeRef.current = 'error';
             return null;
         }
-    }, [applyAuthenticatedSession, clearRefreshTimer, resetSessionState]);
+    }, [applyAuthenticatedSession, clearRefreshTimer, readinessManager, resetSessionState]);
 
     const scheduleProactiveRefresh = useCallback(({ token, expiresAt }) => {
         clearRefreshTimer();
@@ -247,6 +325,14 @@ const AccountProvider = ({ children }) => {
             resetSessionState({ markTerminated: true });
         });
         const unregisterRefresh = setRefreshHandler(() => refreshAccessToken());
+
+        const unsubscribeReadiness = readinessManager.subscribe((snapshot) => {
+            if (isMountedRef.current) {
+                setBackendReadiness(snapshot);
+            }
+        });
+        setBackendReadiness(readinessManager.getSnapshot());
+        readinessManager.start();
 
         if (typeof BroadcastChannel === 'function') {
             try {
@@ -279,6 +365,10 @@ const AccountProvider = ({ children }) => {
             cancelled = true;
             isMountedRef.current = false;
             clearRefreshTimer();
+            unsubscribeReadiness();
+            if (!externalReadinessManager) {
+                readinessManager.dispose();
+            }
             unregisterRefresh();
             unregisterUnauthorized();
             if (broadcastChannelRef.current) {
@@ -286,7 +376,7 @@ const AccountProvider = ({ children }) => {
                 broadcastChannelRef.current = null;
             }
         };
-    }, [clearRefreshTimer, refreshAccessToken, resetSessionState]);
+    }, [clearRefreshTimer, externalReadinessManager, readinessManager, refreshAccessToken, resetSessionState]);
 
     useEffect(() => {
         accountRef.current = account;
@@ -301,11 +391,28 @@ const AccountProvider = ({ children }) => {
         const socketInstance = io(socketUrl, {
             autoConnect: false,
             reconnection: true,
-            reconnectionDelay: 1000,
-            reconnectionDelayMax: 5000,
-            reconnectionAttempts: 5
+            reconnectionDelay: 1500,
+            reconnectionDelayMax: 10000,
+            reconnectionAttempts: 3
         });
         socket.current = socketInstance;
+
+        const recoverSocketAuthOrLogout = async () => {
+            if (sessionTerminatedRef.current) {
+                handleUnauthorized();
+                return;
+            }
+
+            const refreshed = await performSingleFlightRefresh();
+            if (!refreshed?.token) {
+                if (lastRefreshOutcomeRef.current === 'transient_error' && !sessionTerminatedRef.current) {
+                    pendingTokenRefreshRef.current = true;
+                    readinessManager.reportTransientFailure();
+                    return;
+                }
+                handleUnauthorized();
+            }
+        };
 
         const handleConnect = () => {
             const currentAccount = accountRef.current;
@@ -316,8 +423,20 @@ const AccountProvider = ({ children }) => {
                 return;
             }
 
+            const expMs = parseTokenExpiryMs(currentToken);
+            if (expMs && Date.now() >= expMs) {
+                socketInstance.disconnect();
+                recoverSocketAuthOrLogout();
+                return;
+            }
+
             setTypingStates({});
             socketInstance.emit('addUser', toSafeSocketUser(currentAccount));
+            if (hasConnectedOnceRef.current) {
+                setSocketReconnectCount((prev) => prev + 1);
+            } else {
+                hasConnectedOnceRef.current = true;
+            }
         };
 
         const handleDisconnect = () => {
@@ -325,23 +444,14 @@ const AccountProvider = ({ children }) => {
             setTypingStates({});
         };
 
-        const recoverSocketAuthOrLogout = async () => {
-            if (sessionTerminatedRef.current) {
-                handleUnauthorized();
-                return;
-            }
-
-            const refreshed = await performSingleFlightRefresh();
-            if (!refreshed?.token) {
-                handleUnauthorized();
-            }
-        };
-
         const handleConnectError = (error) => {
             console.error('Socket connection error:', error?.message || 'Unable to connect.');
             if (isSocketAuthError(error)) {
                 recoverSocketAuthOrLogout();
+                return;
             }
+            setTypingStates({});
+            readinessManager.reportTransientFailure();
         };
 
         const handleActiveUsers = (users) => {
@@ -396,7 +506,38 @@ const AccountProvider = ({ children }) => {
             socketInstance.disconnect();
             clearAuthToken();
         };
-    }, []);
+    }, [readinessManager]);
+
+    useEffect(() => {
+        if (backendReadiness.status !== READINESS_STATES.READY || sessionTerminatedRef.current) {
+            return;
+        }
+
+        if ((pendingStartupRefreshRef.current && !authTokenRef.current) || pendingTokenRefreshRef.current) {
+            pendingStartupRefreshRef.current = false;
+            pendingTokenRefreshRef.current = false;
+            suppressReadinessOnNextRefreshRef.current = true;
+            performSingleFlightRefresh();
+        }
+
+        const socketInstance = socket.current;
+        const activeAccount = accountRef.current;
+        const activeToken = authTokenRef.current;
+        if (!socketInstance || !activeAccount?.sub || !activeToken || socketInstance.connected) {
+            return;
+        }
+
+        const expMs = parseTokenExpiryMs(activeToken);
+        if (expMs && Date.now() >= expMs) {
+            pendingTokenRefreshRef.current = true;
+            performSingleFlightRefresh();
+            return;
+        }
+
+        socketInstance.auth = { token: activeToken };
+        connectedTokenRef.current = activeToken;
+        socketInstance.connect();
+    }, [backendReadiness.status]);
 
     useEffect(() => {
         const socketInstance = socket.current;
@@ -439,7 +580,38 @@ const AccountProvider = ({ children }) => {
             return;
         }
         socketInstance.emit(eventName, { conversationId });
-    }, []);
+    }, [readinessManager]);
+
+    useEffect(() => {
+        if (backendReadiness.status !== READINESS_STATES.READY || sessionTerminatedRef.current) {
+            return;
+        }
+
+        if ((pendingStartupRefreshRef.current && !authTokenRef.current) || pendingTokenRefreshRef.current) {
+            pendingStartupRefreshRef.current = false;
+            pendingTokenRefreshRef.current = false;
+            suppressReadinessOnNextRefreshRef.current = true;
+            performSingleFlightRefresh();
+        }
+
+        const socketInstance = socket.current;
+        const activeAccount = accountRef.current;
+        const activeToken = authTokenRef.current;
+        if (!socketInstance || !activeAccount?.sub || !activeToken || socketInstance.connected) {
+            return;
+        }
+
+        const expMs = parseTokenExpiryMs(activeToken);
+        if (expMs && Date.now() >= expMs) {
+            pendingTokenRefreshRef.current = true;
+            performSingleFlightRefresh();
+            return;
+        }
+
+        socketInstance.auth = { token: activeToken };
+        connectedTokenRef.current = activeToken;
+        socketInstance.connect();
+    }, [backendReadiness.status]);
 
     const logout = useCallback(async () => {
         clearRefreshTimer();
@@ -479,12 +651,25 @@ const AccountProvider = ({ children }) => {
         setAccountState(safeUser);
     }, [resetSessionState]);
 
+    const retryBackendConnection = useCallback(() => {
+        return readinessManager.retry();
+    }, [readinessManager]);
+
+    const reportBackendTransientFailure = useCallback(() => {
+        return readinessManager.reportTransientFailure();
+    }, [readinessManager]);
+
     return (
         <AccountContext.Provider value={{
             account,
             authToken,
             isAuthBootstrapping,
             isAuthenticated: Boolean(account?.sub && authToken),
+            backendStatus: backendReadiness.status,
+            backendReadiness,
+            retryBackendConnection,
+            reportBackendTransientFailure,
+            socketReconnectCount,
             setAccount,
             setAuthSession,
             logout,

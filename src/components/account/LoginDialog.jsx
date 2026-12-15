@@ -6,6 +6,7 @@ import { GoogleLogin } from '@react-oauth/google';
 import { qrCodeImage } from '../../constants/data';
 import { AccountContext } from '../../context/AccountProvider';
 import { loginWithGoogle } from '../../service/api';
+import { isTransientColdStartError } from '../../service/backend-readiness';
 import { tokens } from '../../theme/theme';
 import TitleManager from '../../title/TitleManager';
 import Loader from '../Loader/Loader';
@@ -167,7 +168,7 @@ const ErrorBox = styled(Box)`
 `;
 
 const LoginDialog = () => {
-    const { setAuthSession } = useContext(AccountContext);
+    const { setAuthSession, reportBackendTransientFailure } = useContext(AccountContext);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
 
@@ -191,7 +192,12 @@ const LoginDialog = () => {
                 expiresAt: authData.expiresAt
             });
         } catch (err) {
-            setError(err?.message || 'Unable to sign in. Please try again.');
+            if (isTransientColdStartError(err)) {
+                reportBackendTransientFailure?.();
+                setError('Server is waking up. Please wait a moment and try signing in again.');
+            } else {
+                setError(err?.message || 'Unable to sign in. Please try again.');
+            }
         } finally {
             setLoading(false);
         }

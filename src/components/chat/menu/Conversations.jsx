@@ -3,6 +3,7 @@ import { Box, Typography, styled } from '@mui/material';
 import { SearchOff } from '@mui/icons-material';
 
 import { getUserConversations, getUsers } from "../../../service/api";
+import { READINESS_STATES, isTransientColdStartError } from "../../../service/backend-readiness";
 import { AccountContext } from '../../../context/AccountProvider';
 import { tokens } from '../../../theme/theme';
 import {
@@ -80,12 +81,18 @@ const Conversations = ({ text }) => {
         readSyncEvent,
         messageDeletionEvent,
         chatClearedEvent,
-        conversationDeletedEvent
+        conversationDeletedEvent,
+        backendStatus,
+        reportBackendTransientFailure,
+        socketReconnectCount
     } = useContext(AccountContext);
 
     const usersRef = useRef([]);
     const chatSummariesRef = useRef([]);
     const personRef = useRef(person);
+    const hadLoadErrorRef = useRef(false);
+    const isLoadingUsersRef = useRef(false);
+    const lastReconnectHandledRef = useRef(0);
     const lastHandledSentRef = useRef(null);
     const lastHandledReadSyncRef = useRef(null);
     const lastHandledDeletionRef = useRef(null);
@@ -108,12 +115,18 @@ const Conversations = ({ text }) => {
 
     const loadUsers = useCallback(async () => {
         if (!account?.sub) {
+            hadLoadErrorRef.current = false;
             setUsers([]);
             setChatSummaries([]);
             setLoading(false);
             return;
         }
 
+        if (isLoadingUsersRef.current) {
+            return;
+        }
+
+        isLoadingUsersRef.current = true;
         try {
             setLoading(true);
             setError(null);
@@ -129,21 +142,41 @@ const Conversations = ({ text }) => {
                 throw responseError;
             }
 
+            hadLoadErrorRef.current = false;
             usersRef.current = usersData;
             setUsers(usersData);
             setChatSummaries(sortConversationSummaries(conversationsData));
         } catch (error) {
+            hadLoadErrorRef.current = true;
             setUsers([]);
             setChatSummaries([]);
             setError(error);
+            if (isTransientColdStartError(error)) {
+                reportBackendTransientFailure?.();
+            }
         } finally {
+            isLoadingUsersRef.current = false;
             setLoading(false);
         }
-    }, [account?.sub]);
+    }, [account?.sub, reportBackendTransientFailure]);
 
     useEffect(() => {
         loadUsers();
     }, [loadUsers]);
+
+    useEffect(() => {
+        if (backendStatus === READINESS_STATES.READY && hadLoadErrorRef.current && account?.sub) {
+            hadLoadErrorRef.current = false;
+            loadUsers();
+        }
+    }, [backendStatus, account?.sub, loadUsers]);
+
+    useEffect(() => {
+        if (socketReconnectCount > 0 && socketReconnectCount !== lastReconnectHandledRef.current && account?.sub) {
+            lastReconnectHandledRef.current = socketReconnectCount;
+            loadUsers();
+        }
+    }, [socketReconnectCount, account?.sub, loadUsers]);
 
     useEffect(() => {
         const activePartnerSub = person?.sub;

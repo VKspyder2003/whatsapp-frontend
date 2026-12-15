@@ -24,11 +24,32 @@ const getApiError = (error, fallbackMessage) => {
     if (error.request) {
         apiError.message = 'Unable to reach the server.'
         apiError.detail = 'Please check your internet connection or try again in a moment.'
+        apiError.code = error.code
+        apiError.isNetworkError = true
+        apiError.isTimeout = error.code === 'ECONNABORTED' || /timeout/i.test(error.message || '')
         return apiError
     }
 
     apiError.detail = error.message
+    apiError.code = error.code
     return apiError
+}
+
+export const checkBackendHealth = async ({ signal, timeoutMs = 8000 } = {}) => {
+    try {
+        const response = await axios.get(`${url}/health`, {
+            timeout: timeoutMs,
+            signal,
+            withCredentials: false
+        });
+        return response.data;
+    } catch (error) {
+        const apiError = getApiError(error, 'Backend health check failed.');
+        apiError.code = apiError.code || error?.code;
+        apiError.isTimeout = Boolean(apiError.isTimeout || error?.code === 'ECONNABORTED' || /timeout/i.test(error?.message || ''));
+        apiError.isNetworkError = Boolean(apiError.isNetworkError || (!error?.response && error?.request));
+        throw apiError;
+    }
 }
 
 export const loginWithGoogle = async (credential) => {
@@ -51,6 +72,7 @@ export const refreshSession = async () => {
             {},
             {
                 withCredentials: true,
+                timeout: 12000,
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'
                 }

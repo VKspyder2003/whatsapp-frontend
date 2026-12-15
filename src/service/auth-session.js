@@ -137,6 +137,11 @@ export const isGoogleAuthEndpoint = (requestUrl) => {
     return normalizedPath === '/auth/google' || normalizedPath.endsWith('/auth/google');
 };
 
+export const isHealthEndpoint = (requestUrl) => {
+    const normalizedPath = extractNormalizedPathname(requestUrl);
+    return normalizedPath === '/health' || normalizedPath.endsWith('/health');
+};
+
 export const isAuthEndpoint = (requestUrl) => {
     const normalizedPath = extractNormalizedPathname(requestUrl);
     return (
@@ -204,7 +209,7 @@ export const configureAxiosAuth = (axiosInstance) => {
             const nextConfig = config || {};
             nextConfig.headers = nextConfig.headers || {};
 
-            if (isAuthEndpoint(nextConfig.url)) {
+            if (isAuthEndpoint(nextConfig.url) || isHealthEndpoint(nextConfig.url)) {
                 removeAuthorizationHeader(nextConfig.headers);
                 return nextConfig;
             }
@@ -228,7 +233,7 @@ export const configureAxiosAuth = (axiosInstance) => {
             const originalConfig = error?.config || {};
             const requestUrl = originalConfig.url || '';
 
-            if (status === 401 && !isAuthEndpoint(requestUrl)) {
+            if (status === 401 && !isAuthEndpoint(requestUrl) && !isHealthEndpoint(requestUrl)) {
                 if (typeof refreshHandler === 'function' && !originalConfig._authRetry) {
                     originalConfig._authRetry = true;
                     const refreshed = await performSingleFlightRefresh();

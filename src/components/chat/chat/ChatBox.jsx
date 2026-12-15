@@ -57,7 +57,15 @@ const ReadSyncBanner = styled(Box, {
 }));
 
 const ChatBox = () => {
-    const { person, setPerson, account, socket, setReadConversationId, setReadSyncEvent } = useContext(AccountContext);
+    const {
+        person,
+        setPerson,
+        account,
+        socket,
+        setReadConversationId,
+        setReadSyncEvent,
+        socketReconnectCount
+    } = useContext(AccountContext);
 
     const [conversation, setConversation] = useState(null);
     const [messages, setMessages] = useState([]);
@@ -93,7 +101,7 @@ const ChatBox = () => {
         return () => {
             socketInstance.off('incognitoUpdated', handleIncognitoUpdate);
         };
-    }, [account?.sub, person?.sub, socket]);
+    }, [account?.sub, person?.sub, socket, socketReconnectCount]);
 
     useEffect(() => {
         const socketInstance = socket?.current;
